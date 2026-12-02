@@ -23,4 +23,18 @@
   --color-green: #859900;
   --color-cyan: #2aa298;
   --color-orange: #ca4c16;
+
+    /* Filas: sidebar y lista de notas */
+  --color-row-hover: #031d30;
+  --color-row-active: #0c456e;
+  --color-row-selected: #062f4b;
+  --color-row-selected-fg: #5ba9e1;
+
+  /* Botón primario */
+  --color-btn: #2177b5;
+  --color-btn-hover: #186195;
+  --color-btn-active: #0c456e;
+
+  /* Foco (navegación con teclado) */
+  --color-focus: #3d99db;
 }
