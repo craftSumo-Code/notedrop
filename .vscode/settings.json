@@ -1,4 +1,7 @@
 {
+  "files.associations": {
+    "*.css": "tailwindcss"
+  },
   "vscode_vibrancy.type": "under-window",
   "vscode_vibrancy.opacity": 0.3,
   "[typescript]": {
