@@ -1,22 +1,12 @@
 @import 'tailwindcss';
 @import './theme.css';
-@import './base.css';
-.app {
-  display: grid;
-  grid-template-columns: 232px 300px 1fr;
-  height: 100vh;
+
+html,
+body,
+#root {
+  height: 100%;
 }
 
-.sidebar {
-  background: var(--side);
-  border-right: 1px solid var(--border);
-}
-
-.note-list {
-  border-right: 1px solid var(--border);
-  overflow-y: auto;
-}
-
-.editor {
-  overflow-y: auto;
+body {
+  @apply bg-bg text-fg antialiased;
 }

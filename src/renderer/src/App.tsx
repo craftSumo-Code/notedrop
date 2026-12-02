@@ -1,18 +1,24 @@
-import { DropIcon, NotebookIcon, TrashIcon } from '@phosphor-icons/react'
+import { useState } from 'react'
+import Sidebar from './components/Sidebar'
+import NoteList from './components/NoteList'
+import { notes } from './data/notes'
+import Editor from './components/Editor'
 
 function App(): React.JSX.Element {
+  const [selectedId, setSelectedId] = useState<string | null>(notes[0].id)
+  const selectedNote = notes.find((n) => n.id === selectedId)
+
   return (
-    <div className="app">
-      <aside className="sidebar">
-        Sidebar
-        <div className="flex gap-4 text-accent-500">
-          <DropIcon />
-          <NotebookIcon />
-          <TrashIcon />
-        </div>
+    <div className="flex h-full">
+      <aside className="w-58 shrink-0 border-r border-border bg-surface p-3">
+        <Sidebar />
       </aside>
-      <section className="note-list">Lista de notas</section>
-      <main className="editor">Editor</main>
+
+      <section className="w-75 shrink-0 border-r border-border">
+        <NoteList notes={notes} selectedId={selectedId} onSelect={setSelectedId} />
+      </section>
+
+      <main className="flex-1"><Editor note={selectedNote} /></main>
     </div>
   )
 }
