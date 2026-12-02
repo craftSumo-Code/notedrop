@@ -1,0 +1,26 @@
+@theme {
+  /* Fondos */
+  --color-bg: #00141a;
+  --color-surface: #001b22;
+  --color-selected: #073541;
+  --color-border: #073541;
+
+  /* Texto */
+  --color-fg: #adb8b8;
+  --color-muted: #839495;
+  --color-faint: #586e74;
+
+  /* Acento (azul) */
+  --color-accent-300: #5ba9e1;
+  --color-accent-400: #3d99db;
+  --color-accent-500: #278bd3;
+  --color-accent-600: #2177b5;
+  --color-accent-900: #062f4b;
+
+  /* Solarized */
+  --color-red: #dc312e;
+  --color-yellow: #b28600;
+  --color-green: #859900;
+  --color-cyan: #2aa298;
+  --color-orange: #ca4c16;
+}

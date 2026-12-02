@@ -1,5 +1,6 @@
+@import 'tailwindcss';
+@import './theme.css';
 @import './base.css';
-
 .app {
   display: grid;
   grid-template-columns: 232px 300px 1fr;

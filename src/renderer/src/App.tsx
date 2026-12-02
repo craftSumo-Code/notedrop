@@ -1,4 +1,3 @@
-
 function App(): React.JSX.Element {
   return (
     <div className="app">
@@ -9,4 +8,4 @@ function App(): React.JSX.Element {
   )
 }
 
-export default App;
+export default App
