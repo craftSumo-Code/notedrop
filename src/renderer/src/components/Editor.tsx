@@ -23,21 +23,21 @@ export default function Editor({ note }: { note: Note | undefined }): React.JSX.
   return (
     <div className="flex h-full flex-col">
       <header className="flex items-center gap-2 border-b border-border px-6 py-2.5">
-        <button className={`${iconBtn} flex items-center gap-1.5 text-xs`}>
-          <NotebookIcon size={14} />
-          {note.notebook}
-          <CaretDownIcon size={12} />
+        <button className={`${iconBtn} flex min-w-0 items-center gap-1.5 text-xs`}>
+          <NotebookIcon size={14} className="shrink-0" />
+          <span className="truncate">{note.notebook}</span>
+          <CaretDownIcon size={12} className="shrink-0" />
         </button>
 
         <div className="flex-1" />
 
-        <div className="flex gap-0.5 rounded-md bg-surface p-0.5">
+        <div className="flex shrink-0 gap-0.5 rounded-md bg-surface p-0.5">
           {views.map((v) => (
             <button
               key={v.id}
               onClick={() => setView(v.id)}
               data-selected={view === v.id}
-              className="rounded px-2.5 py-1 text-xs text-muted hover:text-fg
+              className="rounded px-2.5 py-1 text-xs whitespace-nowrap text-muted hover:text-fg
                 data-[selected=true]:bg-row-selected data-[selected=true]:text-row-selected-fg"
             >
               {v.label}
@@ -45,8 +45,8 @@ export default function Editor({ note }: { note: Note | undefined }): React.JSX.
           ))}
         </div>
 
-        <button className={iconBtn} title="Favorita"><StarIcon /></button>
-        <button className={iconBtn} title="Mover a la papelera"><TrashIcon /></button>
+        <button className={`${iconBtn} shrink-0`} title="Favorita"><StarIcon /></button>
+        <button className={`${iconBtn} shrink-0`} title="Mover a la papelera"><TrashIcon /></button>
       </header>
 
       <div className="flex-1 overflow-y-auto px-12 py-8">
