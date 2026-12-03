@@ -25,7 +25,14 @@ type ItemProps = {
   onClick: () => void
 }
 
-function Item({ icon: IconCmp, dot, label, count, selected, onClick }: ItemProps): React.JSX.Element {
+function Item({
+  icon: IconCmp,
+  dot,
+  label,
+  count,
+  selected,
+  onClick
+}: ItemProps): React.JSX.Element {
   return (
     <button
       onClick={onClick}
@@ -62,20 +69,52 @@ export default function Sidebar(): React.JSX.Element {
 
   return (
     <nav className="flex flex-col gap-0.5">
-      <Item icon={DropIcon} label="Todas las notas" count={24} selected={selected === 'all'} onClick={() => setSelected('all')} />
-      <Item icon={StarIcon} label="Favoritas" count={3} selected={selected === 'favorites'} onClick={() => setSelected('favorites')} />
+      <Item
+        icon={DropIcon}
+        label="Todas las notas"
+        count={24}
+        selected={selected === 'all'}
+        onClick={() => setSelected('all')}
+      />
+      <Item
+        icon={StarIcon}
+        label="Favoritas"
+        count={3}
+        selected={selected === 'favorites'}
+        onClick={() => setSelected('favorites')}
+      />
 
       <Section title="NOTEBOOKS" />
       {notebooks.map((nb) => (
-        <Item key={nb.id} icon={NotebookIcon} label={nb.name} count={nb.count} selected={selected === nb.id} onClick={() => setSelected(nb.id)} />
+        <Item
+          key={nb.id}
+          icon={NotebookIcon}
+          label={nb.name}
+          count={nb.count}
+          selected={selected === nb.id}
+          onClick={() => setSelected(nb.id)}
+        />
       ))}
 
       <div className="h-3" />
-      <Item icon={TrashIcon} label="Papelera" count={2} selected={selected === 'trash'} onClick={() => setSelected('trash')} />
+      <Item
+        icon={TrashIcon}
+        label="Papelera"
+        count={2}
+        selected={selected === 'trash'}
+        onClick={() => setSelected('trash')}
+      />
 
       <Section title="ETIQUETAS" />
       {tags.map((t) => (
-        <Item key={t.id} dot={t.color} label={t.name} count={t.count} selected={selected === t.id} onClick={() => setSelected(t.id)} />
+        <Item
+          key={t.id}
+          dot={t.color}
+          label={t.name}
+          count={t.count}
+          selected={selected === t.id}
+          onClick={() => setSelected(t.id)}
+        />
       ))}
     </nav>
   )

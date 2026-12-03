@@ -45,8 +45,12 @@ export default function Editor({ note }: { note: Note | undefined }): React.JSX.
           ))}
         </div>
 
-        <button className={`${iconBtn} shrink-0`} title="Favorita"><StarIcon /></button>
-        <button className={`${iconBtn} shrink-0`} title="Mover a la papelera"><TrashIcon /></button>
+        <button className={`${iconBtn} shrink-0`} title="Favorita">
+          <StarIcon />
+        </button>
+        <button className={`${iconBtn} shrink-0`} title="Mover a la papelera">
+          <TrashIcon />
+        </button>
       </header>
 
       <div className="flex-1 overflow-y-auto px-12 py-8">
