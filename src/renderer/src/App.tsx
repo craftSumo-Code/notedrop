@@ -18,7 +18,9 @@ function App(): React.JSX.Element {
         <NoteList notes={notes} selectedId={selectedId} onSelect={setSelectedId} />
       </section>
 
-      <main className="flex-1"><Editor note={selectedNote} /></main>
+      <main className="flex-1">
+        <Editor note={selectedNote} />
+      </main>
     </div>
   )
 }

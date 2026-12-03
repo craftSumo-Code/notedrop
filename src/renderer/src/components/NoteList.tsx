@@ -21,8 +21,10 @@ export default function NoteList({ notes, selectedId, onSelect }: Props): React.
             <NotePencilIcon />
           </button>
         </div>
-        <label className="flex items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1.5 text-faint
-          focus-within:border-focus">
+        <label
+          className="flex items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1.5 text-faint
+          focus-within:border-focus"
+        >
           <MagnifyingGlassIcon size={14} />
           <input
             placeholder="Buscar notas…"
