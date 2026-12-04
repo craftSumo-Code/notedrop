@@ -29,8 +29,12 @@ function EmptyTrash({ onConfirm }: EmptyTrashProps): React.JSX.Element {
   return (
     <div className="flex items-center gap-1 text-xs">
       <span className="text-muted">¿Borrar para siempre?</span>
-      <button className={textBtn} onClick={confirm}>Borrar</button>
-      <button className={textBtn} onClick={() => setConfirming(false)}>Cancelar</button>
+      <button className={textBtn} onClick={confirm}>
+        Borrar
+      </button>
+      <button className={textBtn} onClick={() => setConfirming(false)}>
+        Cancelar
+      </button>
     </div>
   )
 }
