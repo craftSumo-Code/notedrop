@@ -8,6 +8,7 @@ import {
 } from '@phosphor-icons/react'
 import type { Note, NoteChanges, Notebook, Tag } from '../../../shared/types'
 import { formatDate } from '../lib/formatDate'
+import Preview from './Preview'
 
 type View = 'editor' | 'preview' | 'split'
 
@@ -200,13 +201,18 @@ export default function Editor({
           </div>
           <span>· Editado {formatDate(note.updatedAt)}</span>
         </div>
-        <textarea
-          key={`body-${note.id}`}
-          defaultValue={note.body}
-          aria-label="Texto de la nota"
-          onChange={(e) => onChange({ body: e.target.value })}
-          className="h-[60vh] w-full resize-none bg-transparent font-mono text-[13px] leading-[22px] text-fg outline-none"
-        />
+        <div className={view === 'split' ? 'grid grid-cols-2 gap-6' : undefined}>
+          {view !== 'preview' && (
+            <textarea
+              key={`body-${note.id}`}
+              defaultValue={note.body}
+              aria-label="Texto de la nota"
+              onChange={(e) => onChange({ body: e.target.value })}
+              className="h-[60vh] w-full resize-none bg-transparent font-mono text-[13px] leading-[22px] text-fg outline-none"
+            />
+          )}
+          {view !== 'editor' && <Preview body={note.body} />}
+        </div>
       </div>
     </div>
   )
