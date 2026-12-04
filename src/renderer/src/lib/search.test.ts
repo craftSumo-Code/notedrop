@@ -52,6 +52,10 @@ describe('searchNotes', () => {
   it('ignora los espacios de los extremos y mantiene el orden', () => {
     const found = searchNotes(notes, '  de  ')
 
-    expect(titles(found)).toEqual(['Setup de Electron con Vite', 'Checklist de deploy'])
+    expect(titles(found)).toEqual([
+      'Setup de Electron con Vite',
+      'Ideas para la búsqueda',
+      'Checklist de deploy'
+    ])
   })
 })
