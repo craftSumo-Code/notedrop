@@ -39,7 +39,9 @@ function Item({
         </span>
       )}
       <span className="flex-1 truncate">{label}</span>
-      <span aria-hidden="true" className="text-xs text-faint">{count}</span>
+      <span aria-hidden="true" className="text-xs text-faint">
+        {count}
+      </span>
     </button>
   )
 }
