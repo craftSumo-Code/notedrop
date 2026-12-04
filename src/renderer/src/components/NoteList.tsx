@@ -1,5 +1,6 @@
 import { MagnifyingGlassIcon, NotePencilIcon } from '@phosphor-icons/react'
-import type { Note } from '../data/notes'
+import type { Note } from '../../../shared/types'
+import { formatDate } from '../lib/formatDate'
 
 type Props = {
   notes: Note[]
@@ -47,7 +48,7 @@ export default function NoteList({ notes, selectedId, onSelect }: Props): React.
               <span className="line-clamp-2 text-xs leading-[18px] text-muted">{note.body}</span>
               <span className="flex gap-1.5 text-[11px]">
                 <span className="text-accent-300">{note.notebook}</span>
-                <span className="text-faint">· {note.updatedAt}</span>
+                <span className="text-faint">· {formatDate(note.updatedAt)}</span>
               </span>
             </button>
           </li>

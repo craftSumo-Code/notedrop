@@ -2,6 +2,8 @@ import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { openDatabase } from './db'
+import { listNotes } from './db/notes'
 
 function createWindow(): void {
   // Create the browser window.
@@ -50,8 +52,10 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window)
   })
 
-  // IPC test
-  ipcMain.on('ping', () => console.log('pong'))
+  const dbPath = process.env['NOTEDROP_DB'] || join(app.getPath('userData'), 'notedrop.db')
+  const db = openDatabase(dbPath)
+  ipcMain.handle('notes:list', () => listNotes(db))
+  app.on('will-quit', () => db.close())
 
   createWindow()
 

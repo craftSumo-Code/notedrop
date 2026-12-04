@@ -1,12 +1,27 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Sidebar from './components/Sidebar'
 import NoteList from './components/NoteList'
-import { notes } from './data/notes'
 import Editor from './components/Editor'
+import type { Note } from '../../shared/types'
 
 function App(): React.JSX.Element {
-  const [selectedId, setSelectedId] = useState<string | null>(notes[0].id)
+  const [notes, setNotes] = useState<Note[]>([])
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
   const selectedNote = notes.find((n) => n.id === selectedId)
+
+  useEffect(() => {
+    const load = async (): Promise<void> => {
+      try {
+        const list = await window.api.notes.list()
+        setNotes(list)
+        setSelectedId(list[0]?.id ?? null)
+      } catch {
+        setFailed(true)
+      }
+    }
+    load()
+  }, [])
 
   return (
     <div className="flex h-full">
@@ -19,7 +34,13 @@ function App(): React.JSX.Element {
       </section>
 
       <main className="min-w-0 flex-1">
-        <Editor note={selectedNote} />
+        {failed ? (
+          <div className="flex h-full items-center justify-center text-faint">
+            No se pudieron cargar las notas
+          </div>
+        ) : (
+          <Editor note={selectedNote} />
+        )}
       </main>
     </div>
   )

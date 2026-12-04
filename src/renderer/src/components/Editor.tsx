@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { NotebookIcon, CaretDownIcon, StarIcon, TrashIcon } from '@phosphor-icons/react'
-import type { Note } from '../data/notes'
+import type { Note } from '../../../shared/types'
+import { formatDate } from '../lib/formatDate'
 
 type View = 'editor' | 'preview' | 'split'
 
@@ -62,7 +63,7 @@ export default function Editor({ note }: { note: Note | undefined }): React.JSX.
         <div className="mt-2 mb-4 flex items-center gap-1.5 border-b border-border pb-4 text-[11px] text-faint">
           <span className="rounded-full bg-row-selected px-2 py-0.5 text-accent-300">electron</span>
           <button className="hover:text-fg">+ etiqueta</button>
-          <span>· Editado {note.updatedAt}</span>
+          <span>· Editado {formatDate(note.updatedAt)}</span>
         </div>
         <textarea
           key={`body-${note.id}`}
