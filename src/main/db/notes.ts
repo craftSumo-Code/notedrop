@@ -36,12 +36,18 @@ const firstNotebookSql = `
   SELECT id FROM notebooks ORDER BY created_at, rowid LIMIT 1
 `
 
+const notebookByIdSql = 'SELECT id FROM notebooks WHERE id = ?'
+
 const insertNoteSql = `
   INSERT INTO notes (id, notebook_id, created_at, updated_at) VALUES (?, ?, ?, ?)
 `
 
 const updateNoteSql = `
   UPDATE notes SET title = ?, body = ?, updated_at = ? WHERE id = ?
+`
+
+const moveNoteSql = `
+  UPDATE notes SET notebook_id = ?, updated_at = ? WHERE id = ?
 `
 
 function toNote(row: NoteRow): Note {
@@ -70,11 +76,26 @@ export function getNote(db: Database.Database, id: string): Note | undefined {
   return row ? toNote(row) : undefined
 }
 
-export function createNote(db: Database.Database, now = Date.now()): Note {
+function findNotebook(db: Database.Database, id: string): { id: string } {
+  const notebook = db.prepare(notebookByIdSql).get(id) as { id: string } | undefined
+  if (!notebook) {
+    throw new Error('Notebook no encontrado')
+  }
+
+  return notebook
+}
+
+function firstNotebook(db: Database.Database): { id: string } {
   const notebook = db.prepare(firstNotebookSql).get() as { id: string } | undefined
   if (!notebook) {
     throw new Error('No hay notebooks')
   }
+
+  return notebook
+}
+
+export function createNote(db: Database.Database, now = Date.now(), notebookId?: string): Note {
+  const notebook = notebookId ? findNotebook(db, notebookId) : firstNotebook(db)
 
   const id = randomUUID()
   db.prepare(insertNoteSql).run(id, notebook.id, now, now)
@@ -89,6 +110,22 @@ export function updateNote(
   now = Date.now()
 ): Note {
   const result = db.prepare(updateNoteSql).run(changes.title, changes.body, now, id)
+  if (result.changes === 0) {
+    throw new Error('Nota no encontrada')
+  }
+
+  return getNote(db, id) as Note
+}
+
+export function moveNote(
+  db: Database.Database,
+  id: string,
+  notebookId: string,
+  now = Date.now()
+): Note {
+  findNotebook(db, notebookId)
+
+  const result = db.prepare(moveNoteSql).run(notebookId, now, id)
   if (result.changes === 0) {
     throw new Error('Nota no encontrada')
   }

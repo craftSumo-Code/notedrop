@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NotebookIcon, CaretDownIcon, StarIcon, TrashIcon } from '@phosphor-icons/react'
-import type { Note, NoteChanges } from '../../../shared/types'
+import type { Note, NoteChanges, Notebook } from '../../../shared/types'
 import { formatDate } from '../lib/formatDate'
 
 type View = 'editor' | 'preview' | 'split'
@@ -16,24 +16,59 @@ const iconBtn =
 
 type Props = {
   note: Note | undefined
+  notebooks: Notebook[]
   onChange: (changes: Partial<NoteChanges>) => void
+  onMove: (notebookId: string) => void
 }
 
-export default function Editor({ note, onChange }: Props): React.JSX.Element {
+export default function Editor({ note, notebooks, onChange, onMove }: Props): React.JSX.Element {
   const [view, setView] = useState<View>('editor')
+  const [menuFor, setMenuFor] = useState<string | null>(null)
 
   if (!note) {
     return <div className="flex h-full items-center justify-center text-faint">Elegí una nota</div>
   }
 
+  const menuOpen = menuFor === note.id
+
   return (
     <div className="flex h-full flex-col">
       <header className="flex items-center gap-2 border-b border-border px-6 py-2.5">
-        <button className={`${iconBtn} flex min-w-0 items-center gap-1.5 text-xs`}>
-          <NotebookIcon size={14} className="shrink-0" />
-          <span className="truncate">{note.notebook}</span>
-          <CaretDownIcon size={12} className="shrink-0" />
-        </button>
+        <div className="relative flex min-w-0">
+          <button
+            title="Cambiar notebook"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuFor(menuOpen ? null : note.id)}
+            className={`${iconBtn} flex min-w-0 items-center gap-1.5 text-xs`}
+          >
+            <NotebookIcon size={14} className="shrink-0" />
+            <span className="truncate">{note.notebook}</span>
+            <CaretDownIcon size={12} className="shrink-0" />
+          </button>
+          {menuOpen && (
+            <ul
+              role="menu"
+              className="absolute top-full left-0 z-10 mt-1 min-w-40 rounded-md border border-border bg-surface p-1 shadow-lg"
+            >
+              {notebooks.map((nb) => (
+                <li key={nb.id} role="none">
+                  <button
+                    role="menuitem"
+                    data-selected={nb.id === note.notebookId}
+                    onClick={() => {
+                      setMenuFor(null)
+                      if (nb.id !== note.notebookId) onMove(nb.id)
+                    }}
+                    className="block w-full truncate rounded px-2 py-1 text-left text-xs text-fg hover:bg-row-hover data-[selected=true]:bg-row-selected data-[selected=true]:text-row-selected-fg"
+                  >
+                    {nb.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
 
         <div className="flex-1" />
 

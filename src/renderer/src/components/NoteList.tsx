@@ -3,6 +3,7 @@ import type { Note } from '../../../shared/types'
 import { formatDate } from '../lib/formatDate'
 
 type Props = {
+  title: string
   notes: Note[]
   selectedId: string | null
   onSelect: (id: string) => void
@@ -10,6 +11,7 @@ type Props = {
 }
 
 export default function NoteList({
+  title,
   notes,
   selectedId,
   onSelect,
@@ -19,7 +21,7 @@ export default function NoteList({
     <div className="flex h-full flex-col">
       <header className="flex flex-col gap-2.5 border-b border-border px-4 pt-3.5 pb-3">
         <div className="flex items-center">
-          <h2 className="flex-1 text-[15px] font-semibold">Todas las notas</h2>
+          <h2 className="flex-1 text-[15px] font-semibold">{title}</h2>
           <button
             className="rounded-md bg-btn p-1.5 text-white hover:bg-btn-hover active:bg-btn-active
               focus-visible:outline-2 focus-visible:outline-focus"

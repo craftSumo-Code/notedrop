@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type Database from 'better-sqlite3'
 import { openDatabase } from './index'
-import { createNote, listNotes, updateNote } from './notes'
+import { createNote, getNote, listNotes, moveNote, updateNote } from './notes'
+import { createNotebook, listNotebooks } from './notebooks'
 import { seedIfEmpty } from './seed'
 
 const NOW = 1_800_000_000_000
@@ -15,6 +16,12 @@ const insertNoteSql = `
 function count(db: Database.Database, table: string): number {
   const row = db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }
   return row.n
+}
+
+function notebookId(db: Database.Database, name: string): string {
+  const found = listNotebooks(db).find((nb) => nb.name === name)
+  if (!found) throw new Error(`Falta ${name}`)
+  return found.id
 }
 
 describe('base de datos', () => {
@@ -125,5 +132,80 @@ describe('base de datos', () => {
     const changes = { title: 'a', body: 'b' }
 
     expect(() => updateNote(db, 'x', changes, NOW)).toThrow(/Nota no encontrada/)
+  })
+
+  it('lista los notebooks en orden de creación', () => {
+    expect(listNotebooks(db).map((nb) => nb.name)).toEqual([
+      'Trabajo',
+      'Proyectos',
+      'Personal',
+      'Ideas'
+    ])
+  })
+
+  it('crea un notebook al final, sin espacios de más', () => {
+    const notebook = createNotebook(db, '  Recetas  ', NOW + 1_000)
+    const notebooks = listNotebooks(db)
+
+    expect(notebook.name).toBe('Recetas')
+    expect(typeof notebook.id).toBe('string')
+    expect(notebook.id).not.toBe('')
+    expect(notebooks).toHaveLength(5)
+    expect(notebooks[notebooks.length - 1]).toEqual({ id: notebook.id, name: 'Recetas' })
+  })
+
+  it('no crea un notebook sin nombre', () => {
+    expect(() => createNotebook(db, '   ', NOW)).toThrow(/Falta el nombre/)
+    expect(listNotebooks(db)).toHaveLength(4)
+  })
+
+  it('no crea un notebook repetido', () => {
+    expect(() => createNotebook(db, 'Trabajo', NOW)).toThrow(/Ya existe ese notebook/)
+    expect(listNotebooks(db)).toHaveLength(4)
+  })
+
+  it('crea una nota en el notebook elegido', () => {
+    const ideas = notebookId(db, 'Ideas')
+    const note = createNote(db, NOW + 1_000, ideas)
+
+    expect(note.notebookId).toBe(ideas)
+    expect(note.notebook).toBe('Ideas')
+    expect(listNotes(db)[0].id).toBe(note.id)
+  })
+
+  it('no crea una nota en un notebook que no existe', () => {
+    expect(() => createNote(db, NOW, 'x')).toThrow(/Notebook no encontrado/)
+    expect(listNotes(db)).toHaveLength(4)
+  })
+
+  it('mueve una nota a otro notebook', () => {
+    const checklist = listNotes(db).find((n) => n.title === 'Checklist de deploy')
+    if (!checklist) throw new Error('Falta Checklist de deploy')
+    const personal = notebookId(db, 'Personal')
+    const moved = moveNote(db, checklist.id, personal, NOW + 60_000)
+    const [first] = listNotes(db)
+
+    expect(moved.notebookId).toBe(personal)
+    expect(moved.notebook).toBe('Personal')
+    expect(moved.updatedAt).toBe(NOW + 60_000)
+    expect(moved.title).toBe('Checklist de deploy')
+    expect(moved.body).toBe(checklist.body)
+    expect(moved.createdAt).toBe(NOW - 24 * 3_600_000)
+    expect(first.id).toBe(checklist.id)
+    expect(first.notebook).toBe('Personal')
+  })
+
+  it('no mueve a un notebook que no existe', () => {
+    const checklist = listNotes(db).find((n) => n.title === 'Checklist de deploy')
+    if (!checklist) throw new Error('Falta Checklist de deploy')
+
+    expect(() => moveNote(db, checklist.id, 'x', NOW)).toThrow(/Notebook no encontrado/)
+    expect(getNote(db, checklist.id)?.notebook).toBe('Trabajo')
+  })
+
+  it('no mueve una nota que no existe', () => {
+    const personal = notebookId(db, 'Personal')
+
+    expect(() => moveNote(db, 'x', personal, NOW)).toThrow(/Nota no encontrada/)
   })
 })

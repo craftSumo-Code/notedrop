@@ -5,8 +5,13 @@ import type { Api } from '../shared/types'
 const api: Api = {
   notes: {
     list: () => ipcRenderer.invoke('notes:list'),
-    create: () => ipcRenderer.invoke('notes:create'),
-    update: (id, changes) => ipcRenderer.invoke('notes:update', id, changes)
+    create: (notebookId) => ipcRenderer.invoke('notes:create', notebookId),
+    update: (id, changes) => ipcRenderer.invoke('notes:update', id, changes),
+    move: (id, notebookId) => ipcRenderer.invoke('notes:move', id, notebookId)
+  },
+  notebooks: {
+    list: () => ipcRenderer.invoke('notebooks:list'),
+    create: (name) => ipcRenderer.invoke('notebooks:create', name)
   }
 }
 

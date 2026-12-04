@@ -3,7 +3,8 @@ import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { openDatabase } from './db'
-import { createNote, listNotes, updateNote } from './db/notes'
+import { createNote, listNotes, moveNote, updateNote } from './db/notes'
+import { createNotebook, listNotebooks } from './db/notebooks'
 import type { NoteChanges } from '../shared/types'
 
 function createWindow(): void {
@@ -56,10 +57,17 @@ app.whenReady().then(() => {
   const dbPath = process.env['NOTEDROP_DB'] || join(app.getPath('userData'), 'notedrop.db')
   const db = openDatabase(dbPath)
   ipcMain.handle('notes:list', () => listNotes(db))
-  ipcMain.handle('notes:create', () => createNote(db))
+  ipcMain.handle('notes:create', (_event, notebookId?: string) =>
+    createNote(db, Date.now(), notebookId)
+  )
   ipcMain.handle('notes:update', (_event, id: string, changes: NoteChanges) =>
     updateNote(db, id, changes)
   )
+  ipcMain.handle('notes:move', (_event, id: string, notebookId: string) =>
+    moveNote(db, id, notebookId)
+  )
+  ipcMain.handle('notebooks:list', () => listNotebooks(db))
+  ipcMain.handle('notebooks:create', (_event, name: string) => createNotebook(db, name))
   app.on('will-quit', () => db.close())
 
   createWindow()
