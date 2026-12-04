@@ -2,6 +2,21 @@ import { app, shell, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { openDatabase } from './db'
+import {
+  createNote,
+  emptyTrash,
+  listNotes,
+  listTrash,
+  moveNote,
+  restoreNote,
+  setFavorite,
+  trashNote,
+  updateNote
+} from './db/notes'
+import { createNotebook, listNotebooks } from './db/notebooks'
+import { createTag, listTags, tagNote, untagNote } from './db/tags'
+import type { NoteChanges } from '../shared/types'
 
 function createWindow(): void {
   // Create the browser window.
@@ -50,8 +65,32 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window)
   })
 
-  // IPC test
-  ipcMain.on('ping', () => console.log('pong'))
+  const dbPath = process.env['NOTEDROP_DB'] || join(app.getPath('userData'), 'notedrop.db')
+  const db = openDatabase(dbPath)
+  ipcMain.handle('notes:list', () => listNotes(db))
+  ipcMain.handle('notes:create', (_event, notebookId?: string) =>
+    createNote(db, Date.now(), notebookId)
+  )
+  ipcMain.handle('notes:update', (_event, id: string, changes: NoteChanges) =>
+    updateNote(db, id, changes)
+  )
+  ipcMain.handle('notes:move', (_event, id: string, notebookId: string) =>
+    moveNote(db, id, notebookId)
+  )
+  ipcMain.handle('notebooks:list', () => listNotebooks(db))
+  ipcMain.handle('notebooks:create', (_event, name: string) => createNotebook(db, name))
+  ipcMain.handle('notes:tag', (_event, id: string, tagId: string) => tagNote(db, id, tagId))
+  ipcMain.handle('notes:untag', (_event, id: string, tagId: string) => untagNote(db, id, tagId))
+  ipcMain.handle('tags:list', () => listTags(db))
+  ipcMain.handle('tags:create', (_event, name: string) => createTag(db, name))
+  ipcMain.handle('notes:favorite', (_event, id: string, favorite: boolean) =>
+    setFavorite(db, id, favorite)
+  )
+  ipcMain.handle('notes:trash', (_event, id: string) => trashNote(db, id))
+  ipcMain.handle('notes:restore', (_event, id: string) => restoreNote(db, id))
+  ipcMain.handle('trash:list', () => listTrash(db))
+  ipcMain.handle('trash:empty', () => emptyTrash(db))
+  app.on('will-quit', () => db.close())
 
   createWindow()
 

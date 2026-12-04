@@ -10,3 +10,63 @@ body,
 body {
   @apply bg-bg text-fg antialiased;
 }
+
+.markdown {
+  @apply text-sm leading-6 text-fg;
+}
+
+.markdown h1 {
+  @apply mt-6 mb-3 text-2xl font-bold;
+}
+
+.markdown h2 {
+  @apply mt-5 mb-2 text-xl font-bold;
+}
+
+.markdown h3 {
+  @apply mt-4 mb-2 text-base font-bold;
+}
+
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown pre,
+.markdown blockquote {
+  @apply my-3;
+}
+
+.markdown ul {
+  @apply list-disc pl-6;
+}
+
+.markdown ol {
+  @apply list-decimal pl-6;
+}
+
+.markdown a {
+  @apply text-accent-300 underline;
+}
+
+.markdown code {
+  @apply rounded bg-surface px-1 font-mono text-[13px];
+}
+
+.markdown pre {
+  @apply overflow-x-auto rounded-md bg-surface p-3;
+}
+
+.markdown pre code {
+  @apply p-0;
+}
+
+.markdown blockquote {
+  @apply border-l-2 border-border pl-3 text-muted;
+}
+
+.markdown hr {
+  @apply my-4 border-border;
+}
+
+.markdown > :first-child {
+  @apply mt-0;
+}

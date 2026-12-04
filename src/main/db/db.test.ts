@@ -1,0 +1,456 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type Database from 'better-sqlite3'
+import { openDatabase } from './index'
+import {
+  createNote,
+  emptyTrash,
+  getNote,
+  listNotes,
+  listTrash,
+  moveNote,
+  restoreNote,
+  setFavorite,
+  trashNote,
+  updateNote
+} from './notes'
+import { createNotebook, listNotebooks } from './notebooks'
+import { createTag, listTags, tagNote, untagNote } from './tags'
+import { seedIfEmpty } from './seed'
+
+const NOW = 1_800_000_000_000
+
+const tablesSql = `SELECT name FROM sqlite_master WHERE type = 'table'`
+
+const insertNoteSql = `
+  INSERT INTO notes (id, notebook_id, created_at, updated_at) VALUES (?, ?, ?, ?)
+`
+
+function count(db: Database.Database, table: string): number {
+  const row = db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }
+  return row.n
+}
+
+function notebookId(db: Database.Database, name: string): string {
+  const found = listNotebooks(db).find((nb) => nb.name === name)
+  if (!found) throw new Error(`Falta ${name}`)
+  return found.id
+}
+
+function tagId(db: Database.Database, name: string): string {
+  const found = listTags(db).find((t) => t.name === name)
+  if (!found) throw new Error(`Falta ${name}`)
+  return found.id
+}
+
+function noteId(db: Database.Database, title: string): string {
+  const found = listNotes(db).find((n) => n.title === title)
+  if (!found) throw new Error(`Falta ${title}`)
+  return found.id
+}
+
+describe('base de datos', () => {
+  let db: Database.Database
+
+  beforeEach(() => {
+    db = openDatabase(':memory:', NOW)
+  })
+
+  afterEach(() => {
+    db.close()
+  })
+
+  it('crea las tablas', () => {
+    const rows = db.prepare(tablesSql).all() as { name: string }[]
+    const names = rows.map((row) => row.name)
+
+    expect(names).toEqual(expect.arrayContaining(['notes', 'notebooks', 'tags', 'note_tags']))
+  })
+
+  it('carga los datos de ejemplo en una base vacía', () => {
+    expect(listNotes(db).map((note) => note.title)).toEqual([
+      'Setup de Electron con Vite',
+      'Ideas para la búsqueda',
+      'Checklist de deploy',
+      'Lecturas pendientes'
+    ])
+    expect(count(db, 'notebooks')).toBe(4)
+    expect(count(db, 'tags')).toBe(4)
+  })
+
+  it('no repite los datos de ejemplo', () => {
+    seedIfEmpty(db, NOW)
+
+    expect(listNotes(db)).toHaveLength(4)
+  })
+
+  it('no carga ejemplos si ya hay datos', () => {
+    db.prepare('DELETE FROM notes').run()
+    seedIfEmpty(db, NOW)
+
+    expect(listNotes(db)).toHaveLength(0)
+  })
+
+  it('devuelve la nota con su notebook y tipos', () => {
+    const [first] = listNotes(db)
+
+    expect(first.notebook).toBe('Proyectos')
+    expect(first.favorite).toBe(false)
+    expect(first.deletedAt).toBeNull()
+    expect(first.updatedAt).toBe(NOW - 300_000)
+  })
+
+  it('no lista las notas borradas', () => {
+    const remove = db.prepare('UPDATE notes SET deleted_at = ? WHERE title = ?')
+    remove.run(NOW, 'Checklist de deploy')
+    const titles = listNotes(db).map((note) => note.title)
+
+    expect(titles).toHaveLength(3)
+    expect(titles).not.toContain('Checklist de deploy')
+  })
+
+  it('rechaza un notebook que no existe', () => {
+    const insert = db.prepare(insertNoteSql)
+
+    expect(() => insert.run('nota-x', 'x', NOW, NOW)).toThrow(/FOREIGN KEY/)
+  })
+
+  it('crea una nota vacía en el primer notebook', () => {
+    const note = createNote(db, NOW + 1_000)
+    const notes = listNotes(db)
+
+    expect(note.title).toBe('')
+    expect(note.body).toBe('')
+    expect(note.notebook).toBe('Trabajo')
+    expect(note.favorite).toBe(false)
+    expect(note.deletedAt).toBeNull()
+    expect(note.createdAt).toBe(NOW + 1_000)
+    expect(note.updatedAt).toBe(NOW + 1_000)
+    expect(notes).toHaveLength(5)
+    expect(notes[0].id).toBe(note.id)
+  })
+
+  it('no crea notas sin notebooks', () => {
+    db.prepare('DELETE FROM notes').run()
+    db.prepare('DELETE FROM notebooks').run()
+
+    expect(() => createNote(db, NOW)).toThrow(/No hay notebooks/)
+  })
+
+  it('guarda título y texto y cambia updated_at', () => {
+    const notes = listNotes(db)
+    const { id } = notes[notes.length - 1]
+    const changes = { title: 'Lecturas de diciembre', body: 'CRDT' }
+    const saved = updateNote(db, id, changes, NOW + 60_000)
+    const [first] = listNotes(db)
+
+    expect(saved.title).toBe('Lecturas de diciembre')
+    expect(saved.body).toBe('CRDT')
+    expect(saved.updatedAt).toBe(NOW + 60_000)
+    expect(saved.createdAt).toBe(NOW - 5 * 24 * 3_600_000)
+    expect(first.id).toBe(id)
+    expect(first.title).toBe('Lecturas de diciembre')
+    expect(first.body).toBe('CRDT')
+  })
+
+  it('no guarda una nota que no existe', () => {
+    const changes = { title: 'a', body: 'b' }
+
+    expect(() => updateNote(db, 'x', changes, NOW)).toThrow(/Nota no encontrada/)
+  })
+
+  it('lista los notebooks en orden de creación', () => {
+    expect(listNotebooks(db).map((nb) => nb.name)).toEqual([
+      'Trabajo',
+      'Proyectos',
+      'Personal',
+      'Ideas'
+    ])
+  })
+
+  it('crea un notebook al final, sin espacios de más', () => {
+    const notebook = createNotebook(db, '  Recetas  ', NOW + 1_000)
+    const notebooks = listNotebooks(db)
+
+    expect(notebook.name).toBe('Recetas')
+    expect(typeof notebook.id).toBe('string')
+    expect(notebook.id).not.toBe('')
+    expect(notebooks).toHaveLength(5)
+    expect(notebooks[notebooks.length - 1]).toEqual({ id: notebook.id, name: 'Recetas' })
+  })
+
+  it('no crea un notebook sin nombre', () => {
+    expect(() => createNotebook(db, '   ', NOW)).toThrow(/Falta el nombre/)
+    expect(listNotebooks(db)).toHaveLength(4)
+  })
+
+  it('no crea un notebook repetido', () => {
+    expect(() => createNotebook(db, 'Trabajo', NOW)).toThrow(/Ya existe ese notebook/)
+    expect(listNotebooks(db)).toHaveLength(4)
+  })
+
+  it('crea una nota en el notebook elegido', () => {
+    const ideas = notebookId(db, 'Ideas')
+    const note = createNote(db, NOW + 1_000, ideas)
+
+    expect(note.notebookId).toBe(ideas)
+    expect(note.notebook).toBe('Ideas')
+    expect(listNotes(db)[0].id).toBe(note.id)
+  })
+
+  it('no crea una nota en un notebook que no existe', () => {
+    expect(() => createNote(db, NOW, 'x')).toThrow(/Notebook no encontrado/)
+    expect(listNotes(db)).toHaveLength(4)
+  })
+
+  it('mueve una nota a otro notebook', () => {
+    const checklist = listNotes(db).find((n) => n.title === 'Checklist de deploy')
+    if (!checklist) throw new Error('Falta Checklist de deploy')
+    const personal = notebookId(db, 'Personal')
+    const moved = moveNote(db, checklist.id, personal, NOW + 60_000)
+    const [first] = listNotes(db)
+
+    expect(moved.notebookId).toBe(personal)
+    expect(moved.notebook).toBe('Personal')
+    expect(moved.updatedAt).toBe(NOW + 60_000)
+    expect(moved.title).toBe('Checklist de deploy')
+    expect(moved.body).toBe(checklist.body)
+    expect(moved.createdAt).toBe(NOW - 24 * 3_600_000)
+    expect(first.id).toBe(checklist.id)
+    expect(first.notebook).toBe('Personal')
+  })
+
+  it('no mueve a un notebook que no existe', () => {
+    const checklist = listNotes(db).find((n) => n.title === 'Checklist de deploy')
+    if (!checklist) throw new Error('Falta Checklist de deploy')
+
+    expect(() => moveNote(db, checklist.id, 'x', NOW)).toThrow(/Notebook no encontrado/)
+    expect(getNote(db, checklist.id)?.notebook).toBe('Trabajo')
+  })
+
+  it('no mueve una nota que no existe', () => {
+    const personal = notebookId(db, 'Personal')
+
+    expect(() => moveNote(db, 'x', personal, NOW)).toThrow(/Nota no encontrada/)
+  })
+
+  it('lista las etiquetas en orden de creación', () => {
+    const names = listTags(db).map((t) => t.name)
+
+    expect(names).toEqual(['electron', 'laravel', 'ideas', 'todo'])
+  })
+
+  it('crea una etiqueta al final, sin espacios de más', () => {
+    const tag = createTag(db, '  urgente  ', NOW + 1_000)
+    const tags = listTags(db)
+
+    expect(tag.name).toBe('urgente')
+    expect(tag.id).not.toBe('')
+    expect(tags).toHaveLength(5)
+    expect(tags[tags.length - 1]).toEqual({ id: tag.id, name: 'urgente' })
+  })
+
+  it('no crea una etiqueta sin nombre', () => {
+    expect(() => createTag(db, '   ', NOW)).toThrow(/Falta el nombre/)
+    expect(listTags(db)).toHaveLength(4)
+  })
+
+  it('no crea una etiqueta repetida, pero distingue mayúsculas', () => {
+    expect(() => createTag(db, 'todo', NOW)).toThrow(/Ya existe esa etiqueta/)
+    expect(listTags(db)).toHaveLength(4)
+    expect(createTag(db, 'Todo', NOW).name).toBe('Todo')
+    expect(listTags(db)).toHaveLength(5)
+  })
+
+  it('las notas de ejemplo no tienen etiquetas', () => {
+    expect(listNotes(db).map((n) => n.tags)).toEqual([[], [], [], []])
+  })
+
+  it('agrega una etiqueta a una nota', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    const todo = tagId(db, 'todo')
+    const tagged = tagNote(db, id, todo, NOW + 60_000)
+    const [first] = listNotes(db)
+
+    expect(tagged.tags).toEqual([{ id: todo, name: 'todo' }])
+    expect(tagged.updatedAt).toBe(NOW + 60_000)
+    expect(tagged.title).toBe('Checklist de deploy')
+    expect(first.id).toBe(id)
+    expect(first.tags).toEqual([{ id: todo, name: 'todo' }])
+    expect(getNote(db, id)?.tags).toEqual([{ id: todo, name: 'todo' }])
+  })
+
+  it('ordena las etiquetas de la nota por creación', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    tagNote(db, id, tagId(db, 'todo'), NOW + 60_000)
+    const tagged = tagNote(db, id, tagId(db, 'electron'), NOW + 120_000)
+
+    expect(tagged.tags.map((t) => t.name)).toEqual(['electron', 'todo'])
+  })
+
+  it('agregar una etiqueta que ya tiene no cambia la nota', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    const todo = tagId(db, 'todo')
+    tagNote(db, id, todo, NOW + 60_000)
+    const again = tagNote(db, id, todo, NOW + 120_000)
+
+    expect(again.tags).toHaveLength(1)
+    expect(again.updatedAt).toBe(NOW + 60_000)
+  })
+
+  it('no agrega una etiqueta que no existe', () => {
+    const id = noteId(db, 'Checklist de deploy')
+
+    expect(() => tagNote(db, id, 'x', NOW)).toThrow(/Etiqueta no encontrada/)
+    expect(getNote(db, id)?.tags).toEqual([])
+    expect(getNote(db, id)?.updatedAt).toBe(NOW - 24 * 3_600_000)
+  })
+
+  it('no agrega etiquetas a una nota que no existe', () => {
+    expect(() => tagNote(db, 'x', tagId(db, 'todo'), NOW)).toThrow(/Nota no encontrada/)
+  })
+
+  it('quita una etiqueta de una nota', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    tagNote(db, id, tagId(db, 'todo'), NOW + 60_000)
+    tagNote(db, id, tagId(db, 'electron'), NOW + 60_000)
+    const untagged = untagNote(db, id, tagId(db, 'todo'), NOW + 120_000)
+
+    expect(untagged.tags.map((t) => t.name)).toEqual(['electron'])
+    expect(untagged.updatedAt).toBe(NOW + 120_000)
+    expect(listNotes(db)[0].tags.map((t) => t.name)).toEqual(['electron'])
+  })
+
+  it('quitar una etiqueta que no tiene no cambia la nota', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    const same = untagNote(db, id, tagId(db, 'todo'), NOW + 60_000)
+
+    expect(same.tags).toEqual([])
+    expect(same.updatedAt).toBe(NOW - 24 * 3_600_000)
+  })
+
+  it('no quita etiquetas de una nota que no existe', () => {
+    expect(() => untagNote(db, 'x', tagId(db, 'todo'), NOW)).toThrow(/Nota no encontrada/)
+  })
+
+  it('marca una nota como favorita', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    const marked = setFavorite(db, id, true, NOW + 60_000)
+    const [first] = listNotes(db)
+
+    expect(marked.favorite).toBe(true)
+    expect(marked.updatedAt).toBe(NOW + 60_000)
+    expect(first.id).toBe(id)
+    expect(first.favorite).toBe(true)
+  })
+
+  it('desmarca una favorita', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    setFavorite(db, id, true, NOW + 60_000)
+    const unmarked = setFavorite(db, id, false, NOW + 120_000)
+
+    expect(unmarked.favorite).toBe(false)
+    expect(unmarked.updatedAt).toBe(NOW + 120_000)
+    expect(getNote(db, id)?.favorite).toBe(false)
+  })
+
+  it('marcar como favorita una que ya lo es no cambia la nota', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    setFavorite(db, id, true, NOW + 60_000)
+    const again = setFavorite(db, id, true, NOW + 120_000)
+
+    expect(again.favorite).toBe(true)
+    expect(again.updatedAt).toBe(NOW + 60_000)
+  })
+
+  it('no marca una nota que no existe', () => {
+    expect(() => setFavorite(db, 'x', true, NOW)).toThrow(/Nota no encontrada/)
+  })
+
+  it('la papelera empieza vacía', () => {
+    expect(listTrash(db)).toEqual([])
+  })
+
+  it('mueve una nota a la papelera', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    const trashed = trashNote(db, id, NOW + 60_000)
+    const notes = listNotes(db)
+    const trash = listTrash(db)
+
+    expect(trashed.deletedAt).toBe(NOW + 60_000)
+    expect(trashed.updatedAt).toBe(NOW + 60_000)
+    expect(notes).toHaveLength(3)
+    expect(notes.map((n) => n.id)).not.toContain(id)
+    expect(trash.map((n) => n.id)).toEqual([id])
+    expect(trash[0].deletedAt).toBe(NOW + 60_000)
+  })
+
+  it('lista la papelera de la más reciente a la más vieja, con etiquetas', () => {
+    const checklist = noteId(db, 'Checklist de deploy')
+    const lecturas = noteId(db, 'Lecturas pendientes')
+    const todo = tagId(db, 'todo')
+    tagNote(db, checklist, todo, NOW + 30_000)
+    trashNote(db, checklist, NOW + 60_000)
+    trashNote(db, lecturas, NOW + 120_000)
+    const trash = listTrash(db)
+
+    expect(trash.map((n) => n.title)).toEqual(['Lecturas pendientes', 'Checklist de deploy'])
+    expect(trash[1].tags).toEqual([{ id: todo, name: 'todo' }])
+  })
+
+  it('mandar a la papelera una nota que ya está no cambia la nota', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    trashNote(db, id, NOW + 60_000)
+    const again = trashNote(db, id, NOW + 120_000)
+
+    expect(again.deletedAt).toBe(NOW + 60_000)
+    expect(again.updatedAt).toBe(NOW + 60_000)
+  })
+
+  it('no manda a la papelera una nota que no existe', () => {
+    expect(() => trashNote(db, 'x', NOW)).toThrow(/Nota no encontrada/)
+  })
+
+  it('restaura una nota de la papelera', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    trashNote(db, id, NOW + 60_000)
+    const restored = restoreNote(db, id, NOW + 120_000)
+    const notes = listNotes(db)
+
+    expect(restored.deletedAt).toBeNull()
+    expect(restored.updatedAt).toBe(NOW + 120_000)
+    expect(notes).toHaveLength(4)
+    expect(notes[0].id).toBe(id)
+    expect(listTrash(db)).toEqual([])
+  })
+
+  it('restaurar una nota que no está en la papelera no cambia la nota', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    const same = restoreNote(db, id, NOW + 60_000)
+
+    expect(same.deletedAt).toBeNull()
+    expect(same.updatedAt).toBe(NOW - 24 * 3_600_000)
+  })
+
+  it('no restaura una nota que no existe', () => {
+    expect(() => restoreNote(db, 'x', NOW)).toThrow(/Nota no encontrada/)
+  })
+
+  it('vacía la papelera y borra las etiquetas de esas notas', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    tagNote(db, id, tagId(db, 'todo'), NOW + 30_000)
+    trashNote(db, id, NOW + 60_000)
+    const removed = emptyTrash(db)
+
+    expect(removed).toBe(1)
+    expect(listTrash(db)).toEqual([])
+    expect(getNote(db, id)).toBeUndefined()
+    expect(listNotes(db)).toHaveLength(3)
+    expect(count(db, 'note_tags')).toBe(0)
+    expect(count(db, 'tags')).toBe(4)
+  })
+
+  it('vaciar la papelera no borra las demás notas', () => {
+    expect(emptyTrash(db)).toBe(0)
+    expect(listNotes(db)).toHaveLength(4)
+  })
+})

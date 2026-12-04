@@ -1,8 +1,32 @@
-import { contextBridge } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
+import type { Api } from '../shared/types'
 
-// Custom APIs for renderer
-const api = {}
+const api: Api = {
+  notes: {
+    list: () => ipcRenderer.invoke('notes:list'),
+    create: (notebookId) => ipcRenderer.invoke('notes:create', notebookId),
+    update: (id, changes) => ipcRenderer.invoke('notes:update', id, changes),
+    move: (id, notebookId) => ipcRenderer.invoke('notes:move', id, notebookId),
+    tag: (id, tagId) => ipcRenderer.invoke('notes:tag', id, tagId),
+    untag: (id, tagId) => ipcRenderer.invoke('notes:untag', id, tagId),
+    favorite: (id, favorite) => ipcRenderer.invoke('notes:favorite', id, favorite),
+    trash: (id) => ipcRenderer.invoke('notes:trash', id),
+    restore: (id) => ipcRenderer.invoke('notes:restore', id)
+  },
+  notebooks: {
+    list: () => ipcRenderer.invoke('notebooks:list'),
+    create: (name) => ipcRenderer.invoke('notebooks:create', name)
+  },
+  tags: {
+    list: () => ipcRenderer.invoke('tags:list'),
+    create: (name) => ipcRenderer.invoke('tags:create', name)
+  },
+  trash: {
+    list: () => ipcRenderer.invoke('trash:list'),
+    empty: () => ipcRenderer.invoke('trash:empty')
+  }
+}
 
 // Use `contextBridge` APIs to expose Electron APIs to
 // renderer only if context isolation is enabled, otherwise
