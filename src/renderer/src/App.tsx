@@ -90,7 +90,10 @@ function App(): React.JSX.Element {
 
   const handleSelect = (key: string): void => {
     setSelected(key)
-    const list = notesIn(notes, notebooks.find((nb) => nb.id === key))
+    const list = notesIn(
+      notes,
+      notebooks.find((nb) => nb.id === key)
+    )
     setSelectedId(list[0]?.id ?? null)
   }
 
