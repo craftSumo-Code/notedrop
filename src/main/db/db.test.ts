@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3'
 import { openDatabase } from './index'
 import { createNote, getNote, listNotes, moveNote, updateNote } from './notes'
 import { createNotebook, listNotebooks } from './notebooks'
+import { createTag, listTags, tagNote, untagNote } from './tags'
 import { seedIfEmpty } from './seed'
 
 const NOW = 1_800_000_000_000
@@ -21,6 +22,18 @@ function count(db: Database.Database, table: string): number {
 function notebookId(db: Database.Database, name: string): string {
   const found = listNotebooks(db).find((nb) => nb.name === name)
   if (!found) throw new Error(`Falta ${name}`)
+  return found.id
+}
+
+function tagId(db: Database.Database, name: string): string {
+  const found = listTags(db).find((t) => t.name === name)
+  if (!found) throw new Error(`Falta ${name}`)
+  return found.id
+}
+
+function noteId(db: Database.Database, title: string): string {
+  const found = listNotes(db).find((n) => n.title === title)
+  if (!found) throw new Error(`Falta ${title}`)
   return found.id
 }
 
@@ -207,5 +220,104 @@ describe('base de datos', () => {
     const personal = notebookId(db, 'Personal')
 
     expect(() => moveNote(db, 'x', personal, NOW)).toThrow(/Nota no encontrada/)
+  })
+
+  it('lista las etiquetas en orden de creación', () => {
+    const names = listTags(db).map((t) => t.name)
+
+    expect(names).toEqual(['electron', 'laravel', 'ideas', 'todo'])
+  })
+
+  it('crea una etiqueta al final, sin espacios de más', () => {
+    const tag = createTag(db, '  urgente  ', NOW + 1_000)
+    const tags = listTags(db)
+
+    expect(tag.name).toBe('urgente')
+    expect(tag.id).not.toBe('')
+    expect(tags).toHaveLength(5)
+    expect(tags[tags.length - 1]).toEqual({ id: tag.id, name: 'urgente' })
+  })
+
+  it('no crea una etiqueta sin nombre', () => {
+    expect(() => createTag(db, '   ', NOW)).toThrow(/Falta el nombre/)
+    expect(listTags(db)).toHaveLength(4)
+  })
+
+  it('no crea una etiqueta repetida, pero distingue mayúsculas', () => {
+    expect(() => createTag(db, 'todo', NOW)).toThrow(/Ya existe esa etiqueta/)
+    expect(listTags(db)).toHaveLength(4)
+    expect(createTag(db, 'Todo', NOW).name).toBe('Todo')
+    expect(listTags(db)).toHaveLength(5)
+  })
+
+  it('las notas de ejemplo no tienen etiquetas', () => {
+    expect(listNotes(db).map((n) => n.tags)).toEqual([[], [], [], []])
+  })
+
+  it('agrega una etiqueta a una nota', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    const todo = tagId(db, 'todo')
+    const tagged = tagNote(db, id, todo, NOW + 60_000)
+    const [first] = listNotes(db)
+
+    expect(tagged.tags).toEqual([{ id: todo, name: 'todo' }])
+    expect(tagged.updatedAt).toBe(NOW + 60_000)
+    expect(tagged.title).toBe('Checklist de deploy')
+    expect(first.id).toBe(id)
+    expect(first.tags).toEqual([{ id: todo, name: 'todo' }])
+    expect(getNote(db, id)?.tags).toEqual([{ id: todo, name: 'todo' }])
+  })
+
+  it('ordena las etiquetas de la nota por creación', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    tagNote(db, id, tagId(db, 'todo'), NOW + 60_000)
+    const tagged = tagNote(db, id, tagId(db, 'electron'), NOW + 120_000)
+
+    expect(tagged.tags.map((t) => t.name)).toEqual(['electron', 'todo'])
+  })
+
+  it('agregar una etiqueta que ya tiene no cambia la nota', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    const todo = tagId(db, 'todo')
+    tagNote(db, id, todo, NOW + 60_000)
+    const again = tagNote(db, id, todo, NOW + 120_000)
+
+    expect(again.tags).toHaveLength(1)
+    expect(again.updatedAt).toBe(NOW + 60_000)
+  })
+
+  it('no agrega una etiqueta que no existe', () => {
+    const id = noteId(db, 'Checklist de deploy')
+
+    expect(() => tagNote(db, id, 'x', NOW)).toThrow(/Etiqueta no encontrada/)
+    expect(getNote(db, id)?.tags).toEqual([])
+    expect(getNote(db, id)?.updatedAt).toBe(NOW - 24 * 3_600_000)
+  })
+
+  it('no agrega etiquetas a una nota que no existe', () => {
+    expect(() => tagNote(db, 'x', tagId(db, 'todo'), NOW)).toThrow(/Nota no encontrada/)
+  })
+
+  it('quita una etiqueta de una nota', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    tagNote(db, id, tagId(db, 'todo'), NOW + 60_000)
+    tagNote(db, id, tagId(db, 'electron'), NOW + 60_000)
+    const untagged = untagNote(db, id, tagId(db, 'todo'), NOW + 120_000)
+
+    expect(untagged.tags.map((t) => t.name)).toEqual(['electron'])
+    expect(untagged.updatedAt).toBe(NOW + 120_000)
+    expect(listNotes(db)[0].tags.map((t) => t.name)).toEqual(['electron'])
+  })
+
+  it('quitar una etiqueta que no tiene no cambia la nota', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    const same = untagNote(db, id, tagId(db, 'todo'), NOW + 60_000)
+
+    expect(same.tags).toEqual([])
+    expect(same.updatedAt).toBe(NOW - 24 * 3_600_000)
+  })
+
+  it('no quita etiquetas de una nota que no existe', () => {
+    expect(() => untagNote(db, 'x', tagId(db, 'todo'), NOW)).toThrow(/Nota no encontrada/)
   })
 })

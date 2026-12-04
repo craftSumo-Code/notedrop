@@ -1,14 +1,9 @@
 import { useState } from 'react'
 import { DropIcon, StarIcon, NotebookIcon, TrashIcon, PlusIcon } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
-import type { Notebook } from '../../../shared/types'
+import type { Notebook, Tag } from '../../../shared/types'
 
-const tags = [
-  { id: 'electron', name: 'electron', color: 'bg-accent-500', count: 4 },
-  { id: 'laravel', name: 'laravel', color: 'bg-red', count: 7 },
-  { id: 'ideas-tag', name: 'ideas', color: 'bg-yellow', count: 3 },
-  { id: 'todo', name: 'todo', color: 'bg-green', count: 5 }
-]
+const tagColors = ['bg-accent-500', 'bg-red', 'bg-yellow', 'bg-green']
 
 type ItemProps = {
   icon?: Icon
@@ -51,48 +46,36 @@ function Item({
 
 type SectionProps = {
   title: string
-  addTitle?: string
-  onAdd?: () => void
+  addTitle: string
+  onAdd: () => void
 }
 
 function Section({ title, addTitle, onAdd }: SectionProps): React.JSX.Element {
   return (
     <div className="mt-4 mb-1 flex items-center px-2 text-[10px] font-semibold tracking-wider text-faint">
       <span className="flex-1">{title}</span>
-      {onAdd ? (
-        <button
-          type="button"
-          title={addTitle}
-          onClick={onAdd}
-          className="rounded hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
-        >
-          <PlusIcon size={12} />
-        </button>
-      ) : (
-        <PlusIcon size={12} className="cursor-pointer hover:text-fg" />
-      )}
+      <button
+        type="button"
+        title={addTitle}
+        onClick={onAdd}
+        className="rounded hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
+      >
+        <PlusIcon size={12} />
+      </button>
     </div>
   )
 }
 
-type Props = {
-  notebooks: Notebook[]
-  selected: string
-  onSelect: (key: string) => void
-  onCreateNotebook: (name: string) => Promise<boolean>
+type NameInputProps = {
+  label: string
+  onSubmit: (name: string) => Promise<boolean>
+  onClose: () => void
 }
 
-export default function Sidebar({
-  notebooks,
-  selected,
-  onSelect,
-  onCreateNotebook
-}: Props): React.JSX.Element {
-  const [adding, setAdding] = useState(false)
-
+function NameInput({ label, onSubmit, onClose }: NameInputProps): React.JSX.Element {
   const handleKeyDown = async (e: React.KeyboardEvent<HTMLInputElement>): Promise<void> => {
     if (e.key === 'Escape') {
-      setAdding(false)
+      onClose()
       return
     }
     if (e.key !== 'Enter') {
@@ -100,10 +83,40 @@ export default function Sidebar({
     }
 
     const name = e.currentTarget.value
-    if (await onCreateNotebook(name)) {
-      setAdding(false)
+    if (await onSubmit(name)) {
+      onClose()
     }
   }
+
+  return (
+    <input
+      autoFocus
+      aria-label={label}
+      placeholder="Nombre"
+      onKeyDown={handleKeyDown}
+      className="w-full rounded-md border border-border bg-surface px-2 py-1 text-sm text-fg outline-none focus:border-focus"
+    />
+  )
+}
+
+type Props = {
+  notebooks: Notebook[]
+  tags: Tag[]
+  selected: string
+  onSelect: (key: string) => void
+  onCreateNotebook: (name: string) => Promise<boolean>
+  onCreateTag: (name: string) => Promise<boolean>
+}
+
+export default function Sidebar({
+  notebooks,
+  tags,
+  selected,
+  onSelect,
+  onCreateNotebook,
+  onCreateTag
+}: Props): React.JSX.Element {
+  const [adding, setAdding] = useState<'notebook' | 'tag' | null>(null)
 
   return (
     <nav className="flex flex-col gap-0.5">
@@ -122,14 +135,12 @@ export default function Sidebar({
         onClick={() => onSelect('favorites')}
       />
 
-      <Section title="NOTEBOOKS" addTitle="Nuevo notebook" onAdd={() => setAdding(true)} />
-      {adding && (
-        <input
-          autoFocus
-          aria-label="Nombre del notebook"
-          placeholder="Nombre"
-          onKeyDown={handleKeyDown}
-          className="w-full rounded-md border border-border bg-surface px-2 py-1 text-sm text-fg outline-none focus:border-focus"
+      <Section title="NOTEBOOKS" addTitle="Nuevo notebook" onAdd={() => setAdding('notebook')} />
+      {adding === 'notebook' && (
+        <NameInput
+          label="Nombre del notebook"
+          onSubmit={onCreateNotebook}
+          onClose={() => setAdding(null)}
         />
       )}
       {notebooks.map((nb) => (
@@ -151,13 +162,19 @@ export default function Sidebar({
         onClick={() => onSelect('trash')}
       />
 
-      <Section title="ETIQUETAS" />
-      {tags.map((t) => (
+      <Section title="ETIQUETAS" addTitle="Nueva etiqueta" onAdd={() => setAdding('tag')} />
+      {adding === 'tag' && (
+        <NameInput
+          label="Nombre de la etiqueta"
+          onSubmit={onCreateTag}
+          onClose={() => setAdding(null)}
+        />
+      )}
+      {tags.map((t, i) => (
         <Item
           key={t.id}
-          dot={t.color}
+          dot={tagColors[i % tagColors.length]}
           label={t.name}
-          count={t.count}
           selected={selected === t.id}
           onClick={() => onSelect(t.id)}
         />

@@ -7,11 +7,17 @@ const api: Api = {
     list: () => ipcRenderer.invoke('notes:list'),
     create: (notebookId) => ipcRenderer.invoke('notes:create', notebookId),
     update: (id, changes) => ipcRenderer.invoke('notes:update', id, changes),
-    move: (id, notebookId) => ipcRenderer.invoke('notes:move', id, notebookId)
+    move: (id, notebookId) => ipcRenderer.invoke('notes:move', id, notebookId),
+    tag: (id, tagId) => ipcRenderer.invoke('notes:tag', id, tagId),
+    untag: (id, tagId) => ipcRenderer.invoke('notes:untag', id, tagId)
   },
   notebooks: {
     list: () => ipcRenderer.invoke('notebooks:list'),
     create: (name) => ipcRenderer.invoke('notebooks:create', name)
+  },
+  tags: {
+    list: () => ipcRenderer.invoke('tags:list'),
+    create: (name) => ipcRenderer.invoke('tags:create', name)
   }
 }
 

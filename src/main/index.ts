@@ -5,6 +5,7 @@ import icon from '../../resources/icon.png?asset'
 import { openDatabase } from './db'
 import { createNote, listNotes, moveNote, updateNote } from './db/notes'
 import { createNotebook, listNotebooks } from './db/notebooks'
+import { createTag, listTags, tagNote, untagNote } from './db/tags'
 import type { NoteChanges } from '../shared/types'
 
 function createWindow(): void {
@@ -68,6 +69,10 @@ app.whenReady().then(() => {
   )
   ipcMain.handle('notebooks:list', () => listNotebooks(db))
   ipcMain.handle('notebooks:create', (_event, name: string) => createNotebook(db, name))
+  ipcMain.handle('notes:tag', (_event, id: string, tagId: string) => tagNote(db, id, tagId))
+  ipcMain.handle('notes:untag', (_event, id: string, tagId: string) => untagNote(db, id, tagId))
+  ipcMain.handle('tags:list', () => listTags(db))
+  ipcMain.handle('tags:create', (_event, name: string) => createTag(db, name))
   app.on('will-quit', () => db.close())
 
   createWindow()

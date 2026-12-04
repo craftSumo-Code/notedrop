@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto'
 import type Database from 'better-sqlite3'
-import type { Note, NoteChanges } from '../../shared/types'
+import type { Note, NoteChanges, Tag } from '../../shared/types'
 
 type NoteRow = {
   id: string
@@ -13,6 +13,8 @@ type NoteRow = {
   created_at: number
   updated_at: number
 }
+
+type NoteTagRow = { note_id: string; id: string; name: string }
 
 const selectSql = `
   SELECT notes.id, notes.title, notes.body, notes.notebook_id, notebooks.name AS notebook,
@@ -30,6 +32,23 @@ const listSql = `
 const getSql = `
   ${selectSql}
   WHERE notes.id = ?
+`
+
+const tagsSelectSql = `
+  SELECT note_tags.note_id, tags.id, tags.name
+  FROM note_tags
+  JOIN tags ON tags.id = note_tags.tag_id
+`
+
+const allTagsSql = `
+  ${tagsSelectSql}
+  ORDER BY tags.created_at, tags.rowid
+`
+
+const noteTagsSql = `
+  ${tagsSelectSql}
+  WHERE note_tags.note_id = ?
+  ORDER BY tags.created_at, tags.rowid
 `
 
 const firstNotebookSql = `
@@ -50,13 +69,18 @@ const moveNoteSql = `
   UPDATE notes SET notebook_id = ?, updated_at = ? WHERE id = ?
 `
 
-function toNote(row: NoteRow): Note {
+function toTag(row: NoteTagRow): Tag {
+  return { id: row.id, name: row.name }
+}
+
+function toNote(row: NoteRow, tags: Tag[]): Note {
   return {
     id: row.id,
     title: row.title,
     body: row.body,
     notebookId: row.notebook_id,
     notebook: row.notebook,
+    tags,
     favorite: row.favorite === 1,
     deletedAt: row.deleted_at,
     createdAt: row.created_at,
@@ -66,14 +90,25 @@ function toNote(row: NoteRow): Note {
 
 export function listNotes(db: Database.Database): Note[] {
   const rows = db.prepare(listSql).all() as NoteRow[]
+  const tagRows = db.prepare(allTagsSql).all() as NoteTagRow[]
+  const byNote = new Map<string, Tag[]>()
+  for (const tagRow of tagRows) {
+    const tags = byNote.get(tagRow.note_id) ?? []
+    tags.push(toTag(tagRow))
+    byNote.set(tagRow.note_id, tags)
+  }
 
-  return rows.map(toNote)
+  return rows.map((row) => toNote(row, byNote.get(row.id) ?? []))
 }
 
 export function getNote(db: Database.Database, id: string): Note | undefined {
   const row = db.prepare(getSql).get(id) as NoteRow | undefined
+  if (!row) {
+    return undefined
+  }
 
-  return row ? toNote(row) : undefined
+  const tagRows = db.prepare(noteTagsSql).all(id) as NoteTagRow[]
+  return toNote(row, tagRows.map(toTag))
 }
 
 function findNotebook(db: Database.Database, id: string): { id: string } {
