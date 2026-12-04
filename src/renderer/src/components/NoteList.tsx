@@ -43,6 +43,8 @@ type Props = {
   title: string
   notes: Note[]
   selectedId: string | null
+  query: string
+  onSearch: (query: string) => void
   onSelect: (id: string) => void
   onCreate: () => void
   onEmptyTrash?: () => void
@@ -52,6 +54,8 @@ export default function NoteList({
   title,
   notes,
   selectedId,
+  query,
+  onSearch,
   onSelect,
   onCreate,
   onEmptyTrash
@@ -75,7 +79,10 @@ export default function NoteList({
         >
           <MagnifyingGlassIcon size={14} />
           <input
+            aria-label="Buscar notas"
             placeholder="Buscar notas…"
+            value={query}
+            onChange={(e) => onSearch(e.target.value)}
             className="w-full bg-transparent text-xs text-fg placeholder:text-faint outline-none"
           />
         </label>

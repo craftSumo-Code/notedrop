@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Sidebar from './components/Sidebar'
 import NoteList from './components/NoteList'
 import Editor from './components/Editor'
+import { searchNotes } from './lib/search'
 import type { Note, NoteChanges, Notebook, Tag } from '../../shared/types'
 
 const SAVE_DELAY = 500
@@ -45,12 +46,14 @@ function App(): React.JSX.Element {
   const [tags, setTags] = useState<Tag[]>([])
   const [selected, setSelected] = useState('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
   const [failed, setFailed] = useState(false)
   const pending = useRef<{ id: string; changes: NoteChanges } | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const selectedNotebook = notebooks.find((nb) => nb.id === selected)
   const selectedTag = tags.find((t) => t.id === selected)
-  const visibleNotes = notesIn(notes, selected, selectedNotebook, selectedTag)
+  const viewNotes = notesIn(notes, selected, selectedNotebook, selectedTag)
+  const visibleNotes = searchNotes(viewNotes, query)
   const selectedNote = visibleNotes.find((n) => n.id === selectedId)
 
   useEffect(() => {
@@ -123,10 +126,12 @@ function App(): React.JSX.Element {
     }
     setNotes((list) => [note, ...list])
     setSelectedId(note.id)
+    setQuery('')
   }
 
   const handleSelect = (key: string): void => {
     setSelected(key)
+    setQuery('')
     const notebook = notebooks.find((nb) => nb.id === key)
     const tag = tags.find((t) => t.id === key)
     setSelectedId(notesIn(notes, key, notebook, tag)[0]?.id ?? null)
@@ -262,6 +267,8 @@ function App(): React.JSX.Element {
           title={titleOf(selected, selectedNotebook, selectedTag)}
           notes={visibleNotes}
           selectedId={selectedId}
+          query={query}
+          onSearch={setQuery}
           onSelect={setSelectedId}
           onCreate={handleCreate}
           onEmptyTrash={selected === 'trash' ? handleEmptyTrash : undefined}
