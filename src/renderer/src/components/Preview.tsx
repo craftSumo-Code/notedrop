@@ -6,7 +6,11 @@ type LinkProps = {
 }
 
 function Link({ href, children }: LinkProps): React.JSX.Element {
-  return <a href={href} target="_blank" rel="noreferrer">{children}</a>
+  return (
+    <a href={href} target="_blank" rel="noreferrer">
+      {children}
+    </a>
+  )
 }
 
 const components = { a: Link }
