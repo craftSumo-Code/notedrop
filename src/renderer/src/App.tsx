@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import Sidebar from './components/Sidebar'
 import NoteList from './components/NoteList'
 import Editor from './components/Editor'
+import { countNotes } from './lib/counts'
 import { searchNotes } from './lib/search'
 import type { Note, NoteChanges, Notebook, Tag } from '../../shared/types'
 
@@ -255,6 +256,7 @@ function App(): React.JSX.Element {
         <Sidebar
           notebooks={notebooks}
           tags={tags}
+          counts={countNotes(notes)}
           selected={selected}
           onSelect={handleSelect}
           onCreateNotebook={handleCreateNotebook}

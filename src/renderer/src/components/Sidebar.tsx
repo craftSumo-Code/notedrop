@@ -9,7 +9,7 @@ type ItemProps = {
   icon?: Icon
   dot?: string
   label: string
-  count?: number
+  count: number
   selected: boolean
   onClick: () => void
 }
@@ -39,7 +39,7 @@ function Item({
         </span>
       )}
       <span className="flex-1 truncate">{label}</span>
-      {count !== undefined && <span className="text-xs text-faint">{count}</span>}
+      <span aria-hidden="true" className="text-xs text-faint">{count}</span>
     </button>
   )
 }
@@ -102,6 +102,7 @@ function NameInput({ label, onSubmit, onClose }: NameInputProps): React.JSX.Elem
 type Props = {
   notebooks: Notebook[]
   tags: Tag[]
+  counts: Record<string, number>
   selected: string
   onSelect: (key: string) => void
   onCreateNotebook: (name: string) => Promise<boolean>
@@ -111,6 +112,7 @@ type Props = {
 export default function Sidebar({
   notebooks,
   tags,
+  counts,
   selected,
   onSelect,
   onCreateNotebook,
@@ -123,14 +125,14 @@ export default function Sidebar({
       <Item
         icon={DropIcon}
         label="Todas las notas"
-        count={24}
+        count={counts.all}
         selected={selected === 'all'}
         onClick={() => onSelect('all')}
       />
       <Item
         icon={StarIcon}
         label="Favoritas"
-        count={3}
+        count={counts.favorites}
         selected={selected === 'favorites'}
         onClick={() => onSelect('favorites')}
       />
@@ -148,6 +150,7 @@ export default function Sidebar({
           key={nb.id}
           icon={NotebookIcon}
           label={nb.name}
+          count={counts[nb.id] ?? 0}
           selected={selected === nb.id}
           onClick={() => onSelect(nb.id)}
         />
@@ -157,7 +160,7 @@ export default function Sidebar({
       <Item
         icon={TrashIcon}
         label="Papelera"
-        count={2}
+        count={counts.trash}
         selected={selected === 'trash'}
         onClick={() => onSelect('trash')}
       />
@@ -175,6 +178,7 @@ export default function Sidebar({
           key={t.id}
           dot={tagColors[i % tagColors.length]}
           label={t.name}
+          count={counts[t.id] ?? 0}
           selected={selected === t.id}
           onClick={() => onSelect(t.id)}
         />
