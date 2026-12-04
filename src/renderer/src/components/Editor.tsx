@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NotebookIcon, CaretDownIcon, StarIcon, TrashIcon } from '@phosphor-icons/react'
-import type { Note } from '../../../shared/types'
+import type { Note, NoteChanges } from '../../../shared/types'
 import { formatDate } from '../lib/formatDate'
 
 type View = 'editor' | 'preview' | 'split'
@@ -14,7 +14,12 @@ const views: { id: View; label: string }[] = [
 const iconBtn =
   'rounded-md p-1.5 text-muted hover:bg-row-hover hover:text-fg active:bg-row-active focus-visible:outline-2 focus-visible:outline-focus'
 
-export default function Editor({ note }: { note: Note | undefined }): React.JSX.Element {
+type Props = {
+  note: Note | undefined
+  onChange: (changes: Partial<NoteChanges>) => void
+}
+
+export default function Editor({ note, onChange }: Props): React.JSX.Element {
   const [view, setView] = useState<View>('editor')
 
   if (!note) {
@@ -58,6 +63,9 @@ export default function Editor({ note }: { note: Note | undefined }): React.JSX.
         <input
           key={`title-${note.id}`}
           defaultValue={note.title}
+          aria-label="Título"
+          placeholder="Sin título"
+          onChange={(e) => onChange({ title: e.target.value })}
           className="w-full bg-transparent text-[26px] font-bold text-fg outline-none"
         />
         <div className="mt-2 mb-4 flex items-center gap-1.5 border-b border-border pb-4 text-[11px] text-faint">
@@ -68,6 +76,8 @@ export default function Editor({ note }: { note: Note | undefined }): React.JSX.
         <textarea
           key={`body-${note.id}`}
           defaultValue={note.body}
+          aria-label="Texto de la nota"
+          onChange={(e) => onChange({ body: e.target.value })}
           className="h-[60vh] w-full resize-none bg-transparent font-mono text-[13px] leading-[22px] text-fg outline-none"
         />
       </div>

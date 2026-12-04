@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type Database from 'better-sqlite3'
 import { openDatabase } from './index'
-import { listNotes } from './notes'
+import { createNote, listNotes, updateNote } from './notes'
 import { seedIfEmpty } from './seed'
 
 const NOW = 1_800_000_000_000
@@ -81,5 +81,49 @@ describe('base de datos', () => {
     const insert = db.prepare(insertNoteSql)
 
     expect(() => insert.run('nota-x', 'x', NOW, NOW)).toThrow(/FOREIGN KEY/)
+  })
+
+  it('crea una nota vacía en el primer notebook', () => {
+    const note = createNote(db, NOW + 1_000)
+    const notes = listNotes(db)
+
+    expect(note.title).toBe('')
+    expect(note.body).toBe('')
+    expect(note.notebook).toBe('Trabajo')
+    expect(note.favorite).toBe(false)
+    expect(note.deletedAt).toBeNull()
+    expect(note.createdAt).toBe(NOW + 1_000)
+    expect(note.updatedAt).toBe(NOW + 1_000)
+    expect(notes).toHaveLength(5)
+    expect(notes[0].id).toBe(note.id)
+  })
+
+  it('no crea notas sin notebooks', () => {
+    db.prepare('DELETE FROM notes').run()
+    db.prepare('DELETE FROM notebooks').run()
+
+    expect(() => createNote(db, NOW)).toThrow(/No hay notebooks/)
+  })
+
+  it('guarda título y texto y cambia updated_at', () => {
+    const notes = listNotes(db)
+    const { id } = notes[notes.length - 1]
+    const changes = { title: 'Lecturas de diciembre', body: 'CRDT' }
+    const saved = updateNote(db, id, changes, NOW + 60_000)
+    const [first] = listNotes(db)
+
+    expect(saved.title).toBe('Lecturas de diciembre')
+    expect(saved.body).toBe('CRDT')
+    expect(saved.updatedAt).toBe(NOW + 60_000)
+    expect(saved.createdAt).toBe(NOW - 5 * 24 * 3_600_000)
+    expect(first.id).toBe(id)
+    expect(first.title).toBe('Lecturas de diciembre')
+    expect(first.body).toBe('CRDT')
+  })
+
+  it('no guarda una nota que no existe', () => {
+    const changes = { title: 'a', body: 'b' }
+
+    expect(() => updateNote(db, 'x', changes, NOW)).toThrow(/Nota no encontrada/)
   })
 })

@@ -2,7 +2,13 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 import type { Api } from '../shared/types'
 
-const api: Api = { notes: { list: () => ipcRenderer.invoke('notes:list') } }
+const api: Api = {
+  notes: {
+    list: () => ipcRenderer.invoke('notes:list'),
+    create: () => ipcRenderer.invoke('notes:create'),
+    update: (id, changes) => ipcRenderer.invoke('notes:update', id, changes)
+  }
+}
 
 // Use `contextBridge` APIs to expose Electron APIs to
 // renderer only if context isolation is enabled, otherwise

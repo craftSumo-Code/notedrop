@@ -6,9 +6,15 @@ type Props = {
   notes: Note[]
   selectedId: string | null
   onSelect: (id: string) => void
+  onCreate: () => void
 }
 
-export default function NoteList({ notes, selectedId, onSelect }: Props): React.JSX.Element {
+export default function NoteList({
+  notes,
+  selectedId,
+  onSelect,
+  onCreate
+}: Props): React.JSX.Element {
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-col gap-2.5 border-b border-border px-4 pt-3.5 pb-3">
@@ -18,6 +24,7 @@ export default function NoteList({ notes, selectedId, onSelect }: Props): React.
             className="rounded-md bg-btn p-1.5 text-white hover:bg-btn-hover active:bg-btn-active
               focus-visible:outline-2 focus-visible:outline-focus"
             title="Nueva nota"
+            onClick={onCreate}
           >
             <NotePencilIcon />
           </button>
@@ -44,7 +51,7 @@ export default function NoteList({ notes, selectedId, onSelect }: Props): React.
                 hover:bg-row-hover active:bg-row-active data-[selected=true]:bg-row-selected
                 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
             >
-              <span className="truncate text-sm font-semibold">{note.title}</span>
+              <span className="truncate text-sm font-semibold">{note.title || 'Sin título'}</span>
               <span className="line-clamp-2 text-xs leading-[18px] text-muted">{note.body}</span>
               <span className="flex gap-1.5 text-[11px]">
                 <span className="text-accent-300">{note.notebook}</span>

@@ -1,5 +1,6 @@
+import { randomUUID } from 'crypto'
 import type Database from 'better-sqlite3'
-import type { Note } from '../../shared/types'
+import type { Note, NoteChanges } from '../../shared/types'
 
 type NoteRow = {
   id: string
@@ -13,19 +14,38 @@ type NoteRow = {
   updated_at: number
 }
 
-const listSql = `
+const selectSql = `
   SELECT notes.id, notes.title, notes.body, notes.notebook_id, notebooks.name AS notebook,
     notes.favorite, notes.deleted_at, notes.created_at, notes.updated_at
   FROM notes
   JOIN notebooks ON notebooks.id = notes.notebook_id
+`
+
+const listSql = `
+  ${selectSql}
   WHERE notes.deleted_at IS NULL
   ORDER BY notes.updated_at DESC
 `
 
-export function listNotes(db: Database.Database): Note[] {
-  const rows = db.prepare(listSql).all() as NoteRow[]
+const getSql = `
+  ${selectSql}
+  WHERE notes.id = ?
+`
 
-  return rows.map((row) => ({
+const firstNotebookSql = `
+  SELECT id FROM notebooks ORDER BY created_at, rowid LIMIT 1
+`
+
+const insertNoteSql = `
+  INSERT INTO notes (id, notebook_id, created_at, updated_at) VALUES (?, ?, ?, ?)
+`
+
+const updateNoteSql = `
+  UPDATE notes SET title = ?, body = ?, updated_at = ? WHERE id = ?
+`
+
+function toNote(row: NoteRow): Note {
+  return {
     id: row.id,
     title: row.title,
     body: row.body,
@@ -35,5 +55,43 @@ export function listNotes(db: Database.Database): Note[] {
     deletedAt: row.deleted_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at
-  }))
+  }
+}
+
+export function listNotes(db: Database.Database): Note[] {
+  const rows = db.prepare(listSql).all() as NoteRow[]
+
+  return rows.map(toNote)
+}
+
+export function getNote(db: Database.Database, id: string): Note | undefined {
+  const row = db.prepare(getSql).get(id) as NoteRow | undefined
+
+  return row ? toNote(row) : undefined
+}
+
+export function createNote(db: Database.Database, now = Date.now()): Note {
+  const notebook = db.prepare(firstNotebookSql).get() as { id: string } | undefined
+  if (!notebook) {
+    throw new Error('No hay notebooks')
+  }
+
+  const id = randomUUID()
+  db.prepare(insertNoteSql).run(id, notebook.id, now, now)
+
+  return getNote(db, id) as Note
+}
+
+export function updateNote(
+  db: Database.Database,
+  id: string,
+  changes: NoteChanges,
+  now = Date.now()
+): Note {
+  const result = db.prepare(updateNoteSql).run(changes.title, changes.body, now, id)
+  if (result.changes === 0) {
+    throw new Error('Nota no encontrada')
+  }
+
+  return getNote(db, id) as Note
 }

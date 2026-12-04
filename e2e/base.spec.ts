@@ -4,6 +4,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { _electron, expect, test, type ElectronApplication } from '@playwright/test'
 import electronPath from 'electron'
+import { appEnv } from './env'
 
 const titles = [
   'Setup de Electron con Vite',
@@ -17,19 +18,6 @@ const renameScript = `
   db.prepare("UPDATE notes SET title = 'Nota desde SQLite' WHERE title = 'Checklist de deploy'").run()
   db.close()
 `
-
-function appEnv(dbPath: string): Record<string, string> {
-  const env: Record<string, string> = {}
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined) {
-      env[key] = value
-    }
-  }
-  delete env['ELECTRON_RUN_AS_NODE']
-  delete env['ELECTRON_RENDERER_URL']
-  env['NOTEDROP_DB'] = dbPath
-  return env
-}
 
 test('la app abre y muestra las notas de la base', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'notedrop-'))

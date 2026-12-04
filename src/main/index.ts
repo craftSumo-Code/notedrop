@@ -3,7 +3,8 @@ import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { openDatabase } from './db'
-import { listNotes } from './db/notes'
+import { createNote, listNotes, updateNote } from './db/notes'
+import type { NoteChanges } from '../shared/types'
 
 function createWindow(): void {
   // Create the browser window.
@@ -55,6 +56,10 @@ app.whenReady().then(() => {
   const dbPath = process.env['NOTEDROP_DB'] || join(app.getPath('userData'), 'notedrop.db')
   const db = openDatabase(dbPath)
   ipcMain.handle('notes:list', () => listNotes(db))
+  ipcMain.handle('notes:create', () => createNote(db))
+  ipcMain.handle('notes:update', (_event, id: string, changes: NoteChanges) =>
+    updateNote(db, id, changes)
+  )
   app.on('will-quit', () => db.close())
 
   createWindow()

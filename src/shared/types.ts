@@ -10,4 +10,12 @@ export type Note = {
   updatedAt: number
 }
 
-export type Api = { notes: { list: () => Promise<Note[]> } }
+export type NoteChanges = { title: string; body: string }
+
+export type Api = {
+  notes: {
+    list: () => Promise<Note[]>
+    create: () => Promise<Note>
+    update: (id: string, changes: NoteChanges) => Promise<Note>
+  }
+}
