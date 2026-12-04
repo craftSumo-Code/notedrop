@@ -6,19 +6,37 @@ import type { Note, NoteChanges, Notebook, Tag } from '../../shared/types'
 
 const SAVE_DELAY = 500
 
-function notesIn(notes: Note[], notebook?: Notebook, tag?: Tag): Note[] {
+function notesIn(notes: Note[], view: string, notebook?: Notebook, tag?: Tag): Note[] {
+  if (view === 'trash') {
+    return notes.filter((n) => n.deletedAt !== null)
+  }
+
+  const active = notes.filter((n) => n.deletedAt === null)
+  if (view === 'favorites') {
+    return active.filter((n) => n.favorite)
+  }
   if (notebook) {
-    return notes.filter((n) => n.notebookId === notebook.id)
+    return active.filter((n) => n.notebookId === notebook.id)
   }
   if (tag) {
-    return notes.filter((n) => n.tags.some((t) => t.id === tag.id))
+    return active.filter((n) => n.tags.some((t) => t.id === tag.id))
   }
-  return notes
+  return active
 }
 
 function withSaved(list: Note[], id: string, changes: Partial<Note>): Note[] {
   const updated = list.map((n) => (n.id === id ? { ...n, ...changes } : n))
   return updated.sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+function titleOf(view: string, notebook?: Notebook, tag?: Tag): string {
+  if (view === 'favorites') {
+    return 'Favoritas'
+  }
+  if (view === 'trash') {
+    return 'Papelera'
+  }
+  return notebook?.name ?? tag?.name ?? 'Todas las notas'
 }
 
 function App(): React.JSX.Element {
@@ -32,18 +50,19 @@ function App(): React.JSX.Element {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const selectedNotebook = notebooks.find((nb) => nb.id === selected)
   const selectedTag = tags.find((t) => t.id === selected)
-  const visibleNotes = notesIn(notes, selectedNotebook, selectedTag)
+  const visibleNotes = notesIn(notes, selected, selectedNotebook, selectedTag)
   const selectedNote = visibleNotes.find((n) => n.id === selectedId)
 
   useEffect(() => {
     const load = async (): Promise<void> => {
       try {
-        const [list, books, tagList] = await Promise.all([
+        const [list, trash, books, tagList] = await Promise.all([
           window.api.notes.list(),
+          window.api.trash.list(),
           window.api.notebooks.list(),
           window.api.tags.list()
         ])
-        setNotes(list)
+        setNotes([...list, ...trash])
         setNotebooks(books)
         setTags(tagList)
         setSelectedId(list[0]?.id ?? null)
@@ -99,6 +118,9 @@ function App(): React.JSX.Element {
     if (selectedTag) {
       note = await window.api.notes.tag(note.id, selectedTag.id)
     }
+    if (selected === 'favorites') {
+      note = await window.api.notes.favorite(note.id, true)
+    }
     setNotes((list) => [note, ...list])
     setSelectedId(note.id)
   }
@@ -107,7 +129,7 @@ function App(): React.JSX.Element {
     setSelected(key)
     const notebook = notebooks.find((nb) => nb.id === key)
     const tag = tags.find((t) => t.id === key)
-    setSelectedId(notesIn(notes, notebook, tag)[0]?.id ?? null)
+    setSelectedId(notesIn(notes, key, notebook, tag)[0]?.id ?? null)
   }
 
   const handleCreateNotebook = async (name: string): Promise<boolean> => {
@@ -172,6 +194,56 @@ function App(): React.JSX.Element {
     }
   }
 
+  const applyFlags = ({ id, favorite, deletedAt, updatedAt }: Note): void => {
+    setNotes((list) => withSaved(list, id, { favorite, deletedAt, updatedAt }))
+  }
+
+  const handleToggleFavorite = async (): Promise<void> => {
+    if (!selectedNote) {
+      return
+    }
+
+    try {
+      applyFlags(await window.api.notes.favorite(selectedNote.id, !selectedNote.favorite))
+    } catch {
+      // Si falla, la nota queda como estaba en pantalla.
+    }
+  }
+
+  const handleTrash = async (): Promise<void> => {
+    if (!selectedNote) {
+      return
+    }
+
+    try {
+      applyFlags(await window.api.notes.trash(selectedNote.id))
+    } catch {
+      // Si falla, la nota queda como estaba en pantalla.
+    }
+  }
+
+  const handleRestore = async (): Promise<void> => {
+    if (!selectedNote) {
+      return
+    }
+
+    try {
+      applyFlags(await window.api.notes.restore(selectedNote.id))
+    } catch {
+      // Si falla, la nota queda como estaba en pantalla.
+    }
+  }
+
+  const handleEmptyTrash = async (): Promise<void> => {
+    try {
+      await save()
+      await window.api.trash.empty()
+      setNotes((list) => list.filter((n) => n.deletedAt === null))
+    } catch {
+      // Si falla, la papelera queda como estaba en pantalla.
+    }
+  }
+
   return (
     <div className="flex h-full">
       <aside className="w-58 shrink-0 border-r border-border bg-surface p-3">
@@ -187,11 +259,12 @@ function App(): React.JSX.Element {
 
       <section className="w-75 shrink-0 border-r border-border">
         <NoteList
-          title={selectedNotebook?.name ?? selectedTag?.name ?? 'Todas las notas'}
+          title={titleOf(selected, selectedNotebook, selectedTag)}
           notes={visibleNotes}
           selectedId={selectedId}
           onSelect={setSelectedId}
           onCreate={handleCreate}
+          onEmptyTrash={selected === 'trash' ? handleEmptyTrash : undefined}
         />
       </section>
 
@@ -209,6 +282,9 @@ function App(): React.JSX.Element {
             onMove={handleMove}
             onAddTag={handleAddTag}
             onRemoveTag={handleRemoveTag}
+            onToggleFavorite={handleToggleFavorite}
+            onTrash={handleTrash}
+            onRestore={handleRestore}
           />
         )}
       </main>

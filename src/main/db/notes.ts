@@ -69,6 +69,28 @@ const moveNoteSql = `
   UPDATE notes SET notebook_id = ?, updated_at = ? WHERE id = ?
 `
 
+const trashListSql = `
+  ${selectSql}
+  WHERE notes.deleted_at IS NOT NULL
+  ORDER BY notes.updated_at DESC
+`
+
+const favoriteSql = `
+  UPDATE notes SET favorite = ?, updated_at = ? WHERE id = ?
+`
+
+const trashNoteSql = `
+  UPDATE notes SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL
+`
+
+const restoreNoteSql = `
+  UPDATE notes SET deleted_at = NULL, updated_at = ? WHERE id = ? AND deleted_at IS NOT NULL
+`
+
+const emptyTrashSql = `
+  DELETE FROM notes WHERE deleted_at IS NOT NULL
+`
+
 function toTag(row: NoteTagRow): Tag {
   return { id: row.id, name: row.name }
 }
@@ -88,8 +110,8 @@ function toNote(row: NoteRow, tags: Tag[]): Note {
   }
 }
 
-export function listNotes(db: Database.Database): Note[] {
-  const rows = db.prepare(listSql).all() as NoteRow[]
+function notesFrom(db: Database.Database, sql: string): Note[] {
+  const rows = db.prepare(sql).all() as NoteRow[]
   const tagRows = db.prepare(allTagsSql).all() as NoteTagRow[]
   const byNote = new Map<string, Tag[]>()
   for (const tagRow of tagRows) {
@@ -99,6 +121,14 @@ export function listNotes(db: Database.Database): Note[] {
   }
 
   return rows.map((row) => toNote(row, byNote.get(row.id) ?? []))
+}
+
+export function listNotes(db: Database.Database): Note[] {
+  return notesFrom(db, listSql)
+}
+
+export function listTrash(db: Database.Database): Note[] {
+  return notesFrom(db, trashListSql)
 }
 
 export function getNote(db: Database.Database, id: string): Note | undefined {
@@ -166,4 +196,44 @@ export function moveNote(
   }
 
   return getNote(db, id) as Note
+}
+
+export function setFavorite(
+  db: Database.Database,
+  id: string,
+  favorite: boolean,
+  now = Date.now()
+): Note {
+  const note = getNote(db, id)
+  if (!note) {
+    throw new Error('Nota no encontrada')
+  }
+
+  if (note.favorite !== favorite) {
+    db.prepare(favoriteSql).run(favorite ? 1 : 0, now, id)
+  }
+
+  return getNote(db, id) as Note
+}
+
+export function trashNote(db: Database.Database, id: string, now = Date.now()): Note {
+  if (!getNote(db, id)) {
+    throw new Error('Nota no encontrada')
+  }
+
+  db.prepare(trashNoteSql).run(now, now, id)
+  return getNote(db, id) as Note
+}
+
+export function restoreNote(db: Database.Database, id: string, now = Date.now()): Note {
+  if (!getNote(db, id)) {
+    throw new Error('Nota no encontrada')
+  }
+
+  db.prepare(restoreNoteSql).run(now, id)
+  return getNote(db, id) as Note
+}
+
+export function emptyTrash(db: Database.Database): number {
+  return db.prepare(emptyTrashSql).run().changes
 }

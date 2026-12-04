@@ -1,5 +1,11 @@
 import { useState } from 'react'
-import { NotebookIcon, CaretDownIcon, StarIcon, TrashIcon } from '@phosphor-icons/react'
+import {
+  ArrowCounterClockwiseIcon,
+  NotebookIcon,
+  CaretDownIcon,
+  StarIcon,
+  TrashIcon
+} from '@phosphor-icons/react'
 import type { Note, NoteChanges, Notebook, Tag } from '../../../shared/types'
 import { formatDate } from '../lib/formatDate'
 
@@ -52,6 +58,9 @@ type Props = {
   onMove: (notebookId: string) => void
   onAddTag: (tagId: string) => void
   onRemoveTag: (tagId: string) => void
+  onToggleFavorite: () => void
+  onTrash: () => void
+  onRestore: () => void
 }
 
 export default function Editor({
@@ -61,7 +70,10 @@ export default function Editor({
   onChange,
   onMove,
   onAddTag,
-  onRemoveTag
+  onRemoveTag,
+  onToggleFavorite,
+  onTrash,
+  onRestore
 }: Props): React.JSX.Element {
   const [view, setView] = useState<View>('editor')
   const [menu, setMenu] = useState<{ noteId: string; kind: MenuKind } | null>(null)
@@ -119,12 +131,23 @@ export default function Editor({
           ))}
         </div>
 
-        <button className={`${iconBtn} shrink-0`} title="Favorita">
-          <StarIcon />
+        <button
+          className={`${iconBtn} shrink-0`}
+          title="Favorita"
+          aria-pressed={note.favorite}
+          onClick={onToggleFavorite}
+        >
+          <StarIcon weight={note.favorite ? 'fill' : 'regular'} />
         </button>
-        <button className={`${iconBtn} shrink-0`} title="Mover a la papelera">
-          <TrashIcon />
-        </button>
+        {note.deletedAt === null ? (
+          <button className={`${iconBtn} shrink-0`} title="Mover a la papelera" onClick={onTrash}>
+            <TrashIcon />
+          </button>
+        ) : (
+          <button className={`${iconBtn} shrink-0`} title="Restaurar" onClick={onRestore}>
+            <ArrowCounterClockwiseIcon />
+          </button>
+        )}
       </header>
 
       <div className="flex-1 overflow-y-auto px-12 py-8">

@@ -9,7 +9,10 @@ const api: Api = {
     update: (id, changes) => ipcRenderer.invoke('notes:update', id, changes),
     move: (id, notebookId) => ipcRenderer.invoke('notes:move', id, notebookId),
     tag: (id, tagId) => ipcRenderer.invoke('notes:tag', id, tagId),
-    untag: (id, tagId) => ipcRenderer.invoke('notes:untag', id, tagId)
+    untag: (id, tagId) => ipcRenderer.invoke('notes:untag', id, tagId),
+    favorite: (id, favorite) => ipcRenderer.invoke('notes:favorite', id, favorite),
+    trash: (id) => ipcRenderer.invoke('notes:trash', id),
+    restore: (id) => ipcRenderer.invoke('notes:restore', id)
   },
   notebooks: {
     list: () => ipcRenderer.invoke('notebooks:list'),
@@ -18,6 +21,10 @@ const api: Api = {
   tags: {
     list: () => ipcRenderer.invoke('tags:list'),
     create: (name) => ipcRenderer.invoke('tags:create', name)
+  },
+  trash: {
+    list: () => ipcRenderer.invoke('trash:list'),
+    empty: () => ipcRenderer.invoke('trash:empty')
   }
 }
 

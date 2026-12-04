@@ -1,6 +1,39 @@
-import { MagnifyingGlassIcon, NotePencilIcon } from '@phosphor-icons/react'
+import { useState } from 'react'
+import { MagnifyingGlassIcon, NotePencilIcon, TrashIcon } from '@phosphor-icons/react'
 import type { Note } from '../../../shared/types'
 import { formatDate } from '../lib/formatDate'
+
+const primaryBtn =
+  'rounded-md bg-btn p-1.5 text-white hover:bg-btn-hover active:bg-btn-active focus-visible:outline-2 focus-visible:outline-focus'
+
+const textBtn = 'rounded px-1.5 py-0.5 text-muted hover:bg-row-hover hover:text-fg'
+
+type EmptyTrashProps = { onConfirm: () => void }
+
+function EmptyTrash({ onConfirm }: EmptyTrashProps): React.JSX.Element {
+  const [confirming, setConfirming] = useState(false)
+
+  const confirm = (): void => {
+    setConfirming(false)
+    onConfirm()
+  }
+
+  if (!confirming) {
+    return (
+      <button className={primaryBtn} title="Vaciar papelera" onClick={() => setConfirming(true)}>
+        <TrashIcon />
+      </button>
+    )
+  }
+
+  return (
+    <div className="flex items-center gap-1 text-xs">
+      <span className="text-muted">¿Borrar para siempre?</span>
+      <button className={textBtn} onClick={confirm}>Borrar</button>
+      <button className={textBtn} onClick={() => setConfirming(false)}>Cancelar</button>
+    </div>
+  )
+}
 
 type Props = {
   title: string
@@ -8,6 +41,7 @@ type Props = {
   selectedId: string | null
   onSelect: (id: string) => void
   onCreate: () => void
+  onEmptyTrash?: () => void
 }
 
 export default function NoteList({
@@ -15,21 +49,21 @@ export default function NoteList({
   notes,
   selectedId,
   onSelect,
-  onCreate
+  onCreate,
+  onEmptyTrash
 }: Props): React.JSX.Element {
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-col gap-2.5 border-b border-border px-4 pt-3.5 pb-3">
         <div className="flex items-center">
           <h2 className="flex-1 text-[15px] font-semibold">{title}</h2>
-          <button
-            className="rounded-md bg-btn p-1.5 text-white hover:bg-btn-hover active:bg-btn-active
-              focus-visible:outline-2 focus-visible:outline-focus"
-            title="Nueva nota"
-            onClick={onCreate}
-          >
-            <NotePencilIcon />
-          </button>
+          {onEmptyTrash ? (
+            <EmptyTrash onConfirm={onEmptyTrash} />
+          ) : (
+            <button className={primaryBtn} title="Nueva nota" onClick={onCreate}>
+              <NotePencilIcon />
+            </button>
+          )}
         </div>
         <label
           className="flex items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1.5 text-faint

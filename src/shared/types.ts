@@ -25,6 +25,9 @@ export type Api = {
     move: (id: string, notebookId: string) => Promise<Note>
     tag: (id: string, tagId: string) => Promise<Note>
     untag: (id: string, tagId: string) => Promise<Note>
+    favorite: (id: string, favorite: boolean) => Promise<Note>
+    trash: (id: string) => Promise<Note>
+    restore: (id: string) => Promise<Note>
   }
   notebooks: {
     list: () => Promise<Notebook[]>
@@ -33,5 +36,9 @@ export type Api = {
   tags: {
     list: () => Promise<Tag[]>
     create: (name: string) => Promise<Tag>
+  }
+  trash: {
+    list: () => Promise<Note[]>
+    empty: () => Promise<number>
   }
 }
