@@ -4,11 +4,18 @@ import NoteList from './components/NoteList'
 import Editor from './components/Editor'
 import { countNotes } from './lib/counts'
 import { searchNotes } from './lib/search'
+import { subtreeIds, withSubtreeCounts } from './lib/notebooks'
 import type { Note, NoteChanges, Notebook, Tag } from '../../shared/types'
 
 const SAVE_DELAY = 500
 
-function notesIn(notes: Note[], view: string, notebook?: Notebook, tag?: Tag): Note[] {
+function notesIn(
+  notes: Note[],
+  view: string,
+  notebooks: Notebook[],
+  notebook?: Notebook,
+  tag?: Tag
+): Note[] {
   if (view === 'trash') {
     return notes.filter((n) => n.deletedAt !== null)
   }
@@ -18,7 +25,8 @@ function notesIn(notes: Note[], view: string, notebook?: Notebook, tag?: Tag): N
     return active.filter((n) => n.favorite)
   }
   if (notebook) {
-    return active.filter((n) => n.notebookId === notebook.id)
+    const ids = subtreeIds(notebooks, notebook.id)
+    return active.filter((n) => ids.has(n.notebookId))
   }
   if (tag) {
     return active.filter((n) => n.tags.some((t) => t.id === tag.id))
@@ -53,7 +61,7 @@ function App(): React.JSX.Element {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const selectedNotebook = notebooks.find((nb) => nb.id === selected)
   const selectedTag = tags.find((t) => t.id === selected)
-  const viewNotes = notesIn(notes, selected, selectedNotebook, selectedTag)
+  const viewNotes = notesIn(notes, selected, notebooks, selectedNotebook, selectedTag)
   const visibleNotes = searchNotes(viewNotes, query)
   const selectedNote = visibleNotes.find((n) => n.id === selectedId)
 
@@ -135,12 +143,12 @@ function App(): React.JSX.Element {
     setQuery('')
     const notebook = notebooks.find((nb) => nb.id === key)
     const tag = tags.find((t) => t.id === key)
-    setSelectedId(notesIn(notes, key, notebook, tag)[0]?.id ?? null)
+    setSelectedId(notesIn(notes, key, notebooks, notebook, tag)[0]?.id ?? null)
   }
 
-  const handleCreateNotebook = async (name: string): Promise<boolean> => {
+  const handleCreateNotebook = async (name: string, parentId?: string): Promise<boolean> => {
     try {
-      const notebook = await window.api.notebooks.create(name)
+      const notebook = await window.api.notebooks.create(name, parentId)
       setNotebooks((list) => [...list, notebook])
       return true
     } catch {
@@ -256,7 +264,7 @@ function App(): React.JSX.Element {
         <Sidebar
           notebooks={notebooks}
           tags={tags}
-          counts={countNotes(notes)}
+          counts={withSubtreeCounts(countNotes(notes), notebooks)}
           selected={selected}
           onSelect={handleSelect}
           onCreateNotebook={handleCreateNotebook}
