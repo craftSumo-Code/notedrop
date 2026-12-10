@@ -41,12 +41,13 @@ test('crea notebooks desde el diálogo, en la raíz y como hijo', async () => {
     await expect(dialog).toHaveCount(0)
     await expect(sidebarItem('Recetas')).toBeVisible()
 
-    await nav.getByTitle('Crear notebook en Trabajo', { exact: true }).click({ force: true })
+    await sidebarItem('Trabajo').hover()
+    await nav.getByRole('button', { name: 'Entrar a Trabajo', exact: true }).click()
+    await nav.getByTitle('Nuevo notebook en Trabajo', { exact: true }).click()
     await expect(dialog.getByRole('heading')).toHaveText('Nuevo notebook en Trabajo')
     await name.fill('Clientes')
     await name.press('Enter')
     await expect(dialog).toHaveCount(0)
-    await expect(nav.getByRole('button', { name: 'Cerrar Trabajo', exact: true })).toBeVisible()
     await expect(sidebarItem('Clientes')).toBeVisible()
   } finally {
     await app?.close()

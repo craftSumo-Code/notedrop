@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { NotebookIcon } from '@phosphor-icons/react'
+import { BookIcon } from '@phosphor-icons/react'
 
 type Props = {
   parentName?: string
@@ -64,7 +64,7 @@ export default function NewNotebookDialog({
           id="new-notebook-title"
           className="flex items-center gap-2 border-b border-border px-4 py-3 text-sm font-semibold"
         >
-          <NotebookIcon className="shrink-0 text-muted" />
+          <BookIcon className="shrink-0 text-muted" />
           <span>
             Nuevo notebook
             {parentName && (

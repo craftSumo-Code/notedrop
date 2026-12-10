@@ -20,7 +20,9 @@ type Locators = {
   count: (name: string) => Locator
   open: (name: string) => Locator
   close: (name: string) => Locator
-  addChild: (name: string) => Locator
+  enter: (name: string) => Locator
+  addIn: (name: string) => Locator
+  back: Locator
   notebookName: Locator
   items: Locator
   listTitle: Locator
@@ -39,7 +41,9 @@ function locators(page: Page): Locators {
     count: (name) => sidebarItem(name).locator('span[aria-hidden="true"]'),
     open: (name) => nav.getByRole('button', { name: `Abrir ${name}`, exact: true }),
     close: (name) => nav.getByRole('button', { name: `Cerrar ${name}`, exact: true }),
-    addChild: (name) => nav.getByTitle(`Crear notebook en ${name}`, { exact: true }),
+    enter: (name) => nav.getByRole('button', { name: `Entrar a ${name}`, exact: true }),
+    addIn: (name) => nav.getByTitle(`Nuevo notebook en ${name}`, { exact: true }),
+    back: nav.getByRole('button', { name: 'Volver a todos los notebooks' }),
     notebookName: page.getByRole('textbox', { name: 'Nombre del notebook', exact: true }),
     items: page.locator('section ul > li'),
     listTitle: page.locator('section h2'),
@@ -64,10 +68,15 @@ test('muestra los notebooks como árbol y el padre lista las notas de sus hijos'
     await expect(ui.open(PARENT)).toHaveCount(0)
     await expect(ui.close(PARENT)).toHaveCount(0)
 
-    await ui.addChild(PARENT).click()
+    await ui.sidebarItem(PARENT).hover()
+    await ui.enter(PARENT).click()
+    await ui.addIn(PARENT).click()
     await ui.notebookName.fill(CHILD)
     await ui.notebookName.press('Enter')
     await expect(ui.notebookName).toHaveCount(0)
+    await ui.back.click()
+    await ui.sidebarItem('Todas las notas').click()
+    await ui.open(PARENT).click()
     await expect(ui.close(PARENT)).toBeVisible()
     await expect(ui.sidebarItem(CHILD)).toBeVisible()
     await expect(ui.open(CHILD)).toHaveCount(0)

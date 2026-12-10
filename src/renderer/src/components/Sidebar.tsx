@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import {
+  BookIcon,
+  BookOpenIcon,
   CaretDownIcon,
   CaretRightIcon,
-  DropIcon,
+  FileTextIcon,
+  PlusCircleIcon,
   StarIcon,
-  NotebookIcon,
-  TrashIcon,
-  PlusIcon
+  TrashIcon
 } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import type { Notebook, Tag } from '../../../shared/types'
@@ -49,7 +50,7 @@ function Item({
         </span>
       )}
       <span className="flex-1 truncate">{label}</span>
-      <span aria-hidden="true" className="text-xs text-faint">
+      <span aria-hidden="true" className="text-xs text-faint group-hover:invisible">
         {count}
       </span>
     </button>
@@ -72,7 +73,7 @@ function Section({ title, addTitle, onAdd }: SectionProps): React.JSX.Element {
         onClick={onAdd}
         className="rounded hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
       >
-        <PlusIcon size={12} />
+        <PlusCircleIcon size={14} />
       </button>
     </div>
   )
@@ -122,7 +123,7 @@ type NotebookNodeProps = {
   open: Set<string>
   onToggle: (id: string) => void
   onSelect: (key: string) => void
-  onAddChild: (id: string) => void
+  onEnter: (id: string) => void
 }
 
 function NotebookNode(props: NotebookNodeProps): React.JSX.Element {
@@ -133,7 +134,7 @@ function NotebookNode(props: NotebookNodeProps): React.JSX.Element {
 
   return (
     <>
-      <div className="group flex items-center" style={{ paddingLeft: depth * 12 }}>
+      <div className="group relative flex items-center" style={{ paddingLeft: depth * 12 }}>
         {children.length > 0 ? (
           <button
             type="button"
@@ -150,7 +151,7 @@ function NotebookNode(props: NotebookNodeProps): React.JSX.Element {
         )}
         <div className="min-w-0 flex-1">
           <Item
-            icon={NotebookIcon}
+            icon={BookIcon}
             label={notebook.name}
             count={counts[notebook.id] ?? 0}
             selected={selected === notebook.id}
@@ -159,13 +160,14 @@ function NotebookNode(props: NotebookNodeProps): React.JSX.Element {
         </div>
         <button
           type="button"
-          title={`Crear notebook en ${notebook.name}`}
-          onClick={() => props.onAddChild(notebook.id)}
-          className="flex size-4 shrink-0 items-center justify-center rounded text-faint opacity-0
-            group-hover:opacity-100 hover:text-fg focus-visible:opacity-100
-            focus-visible:outline-2 focus-visible:outline-focus"
+          aria-label={`Entrar a ${notebook.name}`}
+          onClick={() => props.onEnter(notebook.id)}
+          className="absolute right-1 flex items-center gap-0.5 rounded-full border border-border bg-bg
+            px-2 py-0.5 text-[10px] text-muted opacity-0 group-hover:opacity-100 hover:text-fg
+            focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-focus"
         >
-          <PlusIcon size={10} />
+          Detalle
+          <CaretRightIcon size={8} weight="bold" />
         </button>
       </div>
       {isOpen &&
@@ -174,6 +176,60 @@ function NotebookNode(props: NotebookNodeProps): React.JSX.Element {
         ))}
     </>
   )
+}
+
+type BreadcrumbProps = {
+  path: Notebook[]
+  onRoot: () => void
+  onEnter: (id: string) => void
+}
+
+function Breadcrumb({ path, onRoot, onEnter }: BreadcrumbProps): React.JSX.Element {
+  const current = path[path.length - 1]
+
+  return (
+    <nav
+      aria-label="Ubicación"
+      className="mb-2 flex items-center gap-1 border-b border-border px-2 pb-2 text-sm text-fg"
+    >
+      <button
+        type="button"
+        aria-label="Volver a todos los notebooks"
+        title="Volver a todos los notebooks"
+        onClick={onRoot}
+        className="rounded text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
+      >
+        <BookOpenIcon size={16} />
+      </button>
+      {path.slice(0, -1).map((nb) => (
+        <span key={nb.id} className="flex min-w-0 items-center gap-1">
+          <CaretRightIcon size={10} className="shrink-0 text-faint" />
+          <button
+            type="button"
+            onClick={() => onEnter(nb.id)}
+            className="truncate rounded text-muted hover:text-fg
+              focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            {nb.name}
+          </button>
+        </span>
+      ))}
+      <CaretRightIcon size={10} className="shrink-0 text-faint" />
+      <BookIcon size={14} className="shrink-0 text-muted" />
+      <span className="truncate">{current.name}</span>
+    </nav>
+  )
+}
+
+function pathTo(notebooks: Notebook[], id: string | null): Notebook[] {
+  const path: Notebook[] = []
+  let current = notebooks.find((nb) => nb.id === id)
+  while (current) {
+    path.unshift(current)
+    const parentId = current.parentId
+    current = notebooks.find((nb) => nb.id === parentId)
+  }
+  return path
 }
 
 type Props = {
@@ -197,52 +253,67 @@ export default function Sidebar({
 }: Props): React.JSX.Element {
   const [adding, setAdding] = useState<Adding>(null)
   const [open, setOpen] = useState<Set<string>>(new Set())
+  const [root, setRoot] = useState<string | null>(null)
+  const path = pathTo(notebooks, root)
+  const current = path[path.length - 1]
 
-  const setOpenFor = (id: string, value: boolean): void => {
-    setOpen((current) => {
-      const next = new Set(current)
-      if (value) {
-        next.add(id)
-      } else {
+  const toggle = (id: string): void => {
+    setOpen((list) => {
+      const next = new Set(list)
+      if (next.has(id)) {
         next.delete(id)
+      } else {
+        next.add(id)
       }
       return next
     })
   }
 
-  const handleCreateNotebook = async (name: string, parentId: string | null): Promise<boolean> => {
-    const created = await onCreateNotebook(name, parentId ?? undefined)
-    if (created && parentId) {
-      setOpenFor(parentId, true)
-    }
-    return created
+  const enter = (id: string): void => {
+    setRoot(id)
+    onSelect(id)
   }
 
   const addingParentId = adding?.kind === 'notebook' ? adding.parentId : undefined
 
   return (
     <nav className="flex flex-col gap-0.5">
-      <Item
-        icon={DropIcon}
-        label="Todas las notas"
-        count={counts.all}
-        selected={selected === 'all'}
-        onClick={() => onSelect('all')}
-      />
-      <Item
-        icon={StarIcon}
-        label="Favoritas"
-        count={counts.favorites}
-        selected={selected === 'favorites'}
-        onClick={() => onSelect('favorites')}
-      />
+      {current ? (
+        <>
+          <Breadcrumb path={path} onRoot={() => setRoot(null)} onEnter={enter} />
+          <Item
+            icon={FileTextIcon}
+            label="Todas las notas"
+            count={counts[current.id] ?? 0}
+            selected={selected === current.id}
+            onClick={() => onSelect(current.id)}
+          />
+        </>
+      ) : (
+        <>
+          <Item
+            icon={FileTextIcon}
+            label="Todas las notas"
+            count={counts.all}
+            selected={selected === 'all'}
+            onClick={() => onSelect('all')}
+          />
+          <Item
+            icon={StarIcon}
+            label="Favoritas"
+            count={counts.favorites}
+            selected={selected === 'favorites'}
+            onClick={() => onSelect('favorites')}
+          />
+        </>
+      )}
 
       <Section
         title="NOTEBOOKS"
-        addTitle="Nuevo notebook"
-        onAdd={() => setAdding({ kind: 'notebook', parentId: null })}
+        addTitle={current ? `Nuevo notebook en ${current.name}` : 'Nuevo notebook'}
+        onAdd={() => setAdding({ kind: 'notebook', parentId: current?.id ?? null })}
       />
-      {childrenOf(notebooks, null).map((nb) => (
+      {childrenOf(notebooks, current?.id ?? null).map((nb) => (
         <NotebookNode
           key={nb.id}
           notebook={nb}
@@ -251,20 +322,24 @@ export default function Sidebar({
           counts={counts}
           selected={selected}
           open={open}
-          onToggle={(id) => setOpenFor(id, !open.has(id))}
+          onToggle={toggle}
           onSelect={onSelect}
-          onAddChild={(id) => setAdding({ kind: 'notebook', parentId: id })}
+          onEnter={enter}
         />
       ))}
 
-      <div className="h-3" />
-      <Item
-        icon={TrashIcon}
-        label="Papelera"
-        count={counts.trash}
-        selected={selected === 'trash'}
-        onClick={() => onSelect('trash')}
-      />
+      {!current && (
+        <>
+          <div className="h-3" />
+          <Item
+            icon={TrashIcon}
+            label="Papelera"
+            count={counts.trash}
+            selected={selected === 'trash'}
+            onClick={() => onSelect('trash')}
+          />
+        </>
+      )}
 
       <Section
         title="ETIQUETAS"
@@ -292,7 +367,7 @@ export default function Sidebar({
       {addingParentId !== undefined && (
         <NewNotebookDialog
           parentName={notebooks.find((nb) => nb.id === addingParentId)?.name}
-          onCreate={(name) => handleCreateNotebook(name, addingParentId)}
+          onCreate={(name) => onCreateNotebook(name, addingParentId ?? undefined)}
           onClose={() => setAdding(null)}
         />
       )}

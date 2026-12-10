@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import {
   ArrowCounterClockwiseIcon,
-  NotebookIcon,
+  BookIcon,
   CaretDownIcon,
   StarIcon,
   TrashIcon
@@ -100,7 +100,7 @@ export default function Editor({
             onClick={() => toggle('notebook')}
             className={`${iconBtn} flex min-w-0 items-center gap-1.5 text-xs`}
           >
-            <NotebookIcon size={14} className="shrink-0" />
+            <BookIcon size={14} className="shrink-0" />
             <span className="truncate">{note.notebook}</span>
             <CaretDownIcon size={12} className="shrink-0" />
           </button>
