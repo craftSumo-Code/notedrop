@@ -11,6 +11,7 @@ import {
 import type { Icon } from '@phosphor-icons/react'
 import type { Notebook, Tag } from '../../../shared/types'
 import { childrenOf } from '../lib/notebooks'
+import NewNotebookDialog from './NewNotebookDialog'
 
 const tagColors = ['bg-accent-500', 'bg-red', 'bg-yellow', 'bg-green']
 
@@ -119,19 +120,15 @@ type NotebookNodeProps = {
   counts: Record<string, number>
   selected: string
   open: Set<string>
-  adding: Adding
   onToggle: (id: string) => void
   onSelect: (key: string) => void
   onAddChild: (id: string) => void
-  onCreate: (name: string, parentId: string) => Promise<boolean>
-  onCloseAdding: () => void
 }
 
 function NotebookNode(props: NotebookNodeProps): React.JSX.Element {
-  const { notebook, notebooks, depth, counts, selected, open, adding } = props
+  const { notebook, notebooks, depth, counts, selected, open } = props
   const children = childrenOf(notebooks, notebook.id)
   const isOpen = open.has(notebook.id)
-  const addingHere = adding?.kind === 'notebook' && adding.parentId === notebook.id
   const Caret = isOpen ? CaretDownIcon : CaretRightIcon
 
   return (
@@ -175,15 +172,6 @@ function NotebookNode(props: NotebookNodeProps): React.JSX.Element {
         children.map((child) => (
           <NotebookNode key={child.id} {...props} notebook={child} depth={depth + 1} />
         ))}
-      {addingHere && (
-        <div style={{ paddingLeft: (depth + 1) * 12 + 16 }}>
-          <NameInput
-            label="Nombre del notebook"
-            onSubmit={(name) => props.onCreate(name, notebook.id)}
-            onClose={props.onCloseAdding}
-          />
-        </div>
-      )}
     </>
   )
 }
@@ -222,13 +210,15 @@ export default function Sidebar({
     })
   }
 
-  const handleCreateChild = async (name: string, parentId: string): Promise<boolean> => {
-    const created = await onCreateNotebook(name, parentId)
-    if (created) {
+  const handleCreateNotebook = async (name: string, parentId: string | null): Promise<boolean> => {
+    const created = await onCreateNotebook(name, parentId ?? undefined)
+    if (created && parentId) {
       setOpenFor(parentId, true)
     }
     return created
   }
+
+  const addingParentId = adding?.kind === 'notebook' ? adding.parentId : undefined
 
   return (
     <nav className="flex flex-col gap-0.5">
@@ -252,13 +242,6 @@ export default function Sidebar({
         addTitle="Nuevo notebook"
         onAdd={() => setAdding({ kind: 'notebook', parentId: null })}
       />
-      {adding?.kind === 'notebook' && adding.parentId === null && (
-        <NameInput
-          label="Nombre del notebook"
-          onSubmit={(name) => onCreateNotebook(name)}
-          onClose={() => setAdding(null)}
-        />
-      )}
       {childrenOf(notebooks, null).map((nb) => (
         <NotebookNode
           key={nb.id}
@@ -268,12 +251,9 @@ export default function Sidebar({
           counts={counts}
           selected={selected}
           open={open}
-          adding={adding}
           onToggle={(id) => setOpenFor(id, !open.has(id))}
           onSelect={onSelect}
           onAddChild={(id) => setAdding({ kind: 'notebook', parentId: id })}
-          onCreate={handleCreateChild}
-          onCloseAdding={() => setAdding(null)}
         />
       ))}
 
@@ -308,6 +288,14 @@ export default function Sidebar({
           onClick={() => onSelect(t.id)}
         />
       ))}
+
+      {addingParentId !== undefined && (
+        <NewNotebookDialog
+          parentName={notebooks.find((nb) => nb.id === addingParentId)?.name}
+          onCreate={(name) => handleCreateNotebook(name, addingParentId)}
+          onClose={() => setAdding(null)}
+        />
+      )}
     </nav>
   )
 }
