@@ -118,7 +118,7 @@ test('muestra los notebooks como árbol y el padre lista las notas de sus hijos'
     await expect(ui.count(PARENT)).toHaveText('2')
 
     await ui.sidebarItem(CHILD).click()
-    await page.getByTitle('Nueva nota', { exact: true }).click()
+    await page.getByRole('button', { name: 'Nueva nota', exact: true }).click()
     await expect(ui.items).toHaveCount(2)
     await expect(ui.notebookButton).toHaveText(CHILD)
     await expect(ui.count(PARENT)).toHaveText('3')

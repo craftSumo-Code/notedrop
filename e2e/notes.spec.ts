@@ -57,7 +57,7 @@ test('crea una nota, la escribe y sigue igual al reabrir la app', async () => {
 
     await expect(before.items).toHaveCount(4)
 
-    await page.getByTitle('Nueva nota').click()
+    await page.getByRole('button', { name: 'Nueva nota', exact: true }).click()
     await expect(before.items).toHaveCount(5)
     await expect(before.firstNote).toHaveAttribute('data-selected', 'true')
     await expect(before.title).toHaveValue('')

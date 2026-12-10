@@ -1,27 +1,67 @@
 import { useState } from 'react'
 import {
   ArrowCounterClockwiseIcon,
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ArrowsInSimpleIcon,
+  ArrowsOutSimpleIcon,
   BookIcon,
+  ClockIcon,
+  NotePencilIcon,
   CaretDownIcon,
+  DotsThreeVerticalIcon,
+  ColumnsIcon,
+  EyeIcon,
+  PencilSimpleIcon,
   StarIcon,
   TrashIcon
 } from '@phosphor-icons/react'
-import type { Note, NoteChanges, Notebook, Tag } from '../../../shared/types'
+import type { Icon } from '@phosphor-icons/react'
+import { noteStatuses } from '../../../shared/types'
+import type { Note, NoteChanges, NoteStatus, Notebook, Tag } from '../../../shared/types'
+import { statusLabels } from '../lib/status'
+import StatusIcon from './StatusIcon'
 import { formatDate } from '../lib/formatDate'
 import Preview from './Preview'
+import Tooltip from './Tooltip'
+import MarkdownEditor from './MarkdownEditor'
+import ContextMenu from './ContextMenu'
+import type { MenuEntry } from './ContextMenu'
 
 type View = 'editor' | 'preview' | 'split'
 
-const views: { id: View; label: string }[] = [
-  { id: 'editor', label: 'Editor' },
-  { id: 'preview', label: 'Vista previa' },
-  { id: 'split', label: 'Dividido' }
+const views: { id: View; label: string; icon: Icon }[] = [
+  { id: 'editor', label: 'Editor', icon: PencilSimpleIcon },
+  { id: 'split', label: 'Dividido', icon: ColumnsIcon },
+  { id: 'preview', label: 'Vista previa', icon: EyeIcon }
 ]
 
 const iconBtn =
-  'rounded-md p-1.5 text-muted hover:bg-row-hover hover:text-fg active:bg-row-active focus-visible:outline-2 focus-visible:outline-focus'
+  'flex size-8 items-center justify-center rounded-md text-muted hover:bg-row-hover hover:text-fg active:bg-row-active focus-visible:outline-2 focus-visible:outline-focus'
 
-type MenuKind = 'notebook' | 'tag'
+type MenuKind = 'notebook' | 'tag' | 'more' | 'status'
+
+const isMac = navigator.userAgent.includes('Mac')
+
+function fullDate(timestamp: number): string {
+  const d = new Date(timestamp)
+  const pad = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}
+
+type InfoItemProps = { icon: Icon; label: string; value: string }
+
+function InfoItem({ icon: IconCmp, label, value }: InfoItemProps): React.JSX.Element {
+  return (
+    <div className="flex items-center gap-2.5">
+      <IconCmp size={16} className="shrink-0 text-muted" />
+      <div className="flex flex-col">
+        <span className="text-[9px] tracking-wide text-faint uppercase">{label}</span>
+        <span className="text-13 text-fg">{value}</span>
+      </div>
+    </div>
+  )
+}
 
 type MenuProps = {
   items: { id: string; name: string }[]
@@ -62,6 +102,14 @@ type Props = {
   onToggleFavorite: () => void
   onTrash: () => void
   onRestore: () => void
+  onDuplicate: () => void
+  onSetStatus: (status: NoteStatus) => void
+  expanded: boolean
+  onToggleExpand: () => void
+  canBack: boolean
+  canForward: boolean
+  onBack: () => void
+  onForward: () => void
 }
 
 export default function Editor({
@@ -74,7 +122,15 @@ export default function Editor({
   onRemoveTag,
   onToggleFavorite,
   onTrash,
-  onRestore
+  onRestore,
+  onDuplicate,
+  onSetStatus,
+  expanded,
+  onToggleExpand,
+  canBack,
+  canForward,
+  onBack,
+  onForward
 }: Props): React.JSX.Element {
   const [view, setView] = useState<View>('editor')
   const [menu, setMenu] = useState<{ noteId: string; kind: MenuKind } | null>(null)
@@ -87,84 +143,209 @@ export default function Editor({
   const toggle = (kind: MenuKind): void => {
     setMenu(openMenu === kind ? null : { noteId: note.id, kind })
   }
+  const closeMenu = (): void => setMenu(null)
+  const copy = (text: string): void => {
+    window.api.clipboard.writeText(text).catch(() => {
+      // Clipboard not available: nothing to copy
+    })
+  }
+  const moreEntries: MenuEntry[] = [
+    { label: 'Mover a notebook…', onSelect: () => setMenu({ noteId: note.id, kind: 'notebook' }) },
+    { label: 'Duplicar', onSelect: onDuplicate },
+    'separator',
+    { label: 'Copiar ID de nota', onSelect: () => copy(note.id) },
+    { label: 'Copiar como Markdown', onSelect: () => copy(note.body) },
+    'separator',
+    note.deletedAt === null
+      ? { label: 'Mover a la papelera', onSelect: onTrash }
+      : { label: 'Restaurar', onSelect: onRestore },
+    'separator',
+    {
+      label: 'Exportar como Markdown…',
+      onSelect: () => {
+        window.api.notes.exportMarkdown(note.title, note.body).catch(() => {
+          // Export failed or was cancelled
+        })
+      }
+    }
+  ]
   const available = tags.filter((t) => !note.tags.some((nt) => nt.id === t.id))
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center gap-2 border-b border-border px-6 py-2.5">
-        <div className="relative flex min-w-0">
-          <button
-            title="Cambiar notebook"
-            aria-haspopup="menu"
-            aria-expanded={openMenu === 'notebook'}
-            onClick={() => toggle('notebook')}
-            className={`${iconBtn} flex min-w-0 items-center gap-1.5 text-xs`}
+      <header
+        className={`drag grid h-toolbar shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 ${
+          expanded && isMac ? 'pl-20' : ''
+        }`}
+      >
+        <div className="flex items-center gap-1 justify-self-start">
+          <Tooltip
+            label={expanded ? 'Contraer editor' : 'Expandir editor'}
+            shortcut="Mod+Shift+F"
+            align="start"
           >
-            <BookIcon size={14} className="shrink-0" />
-            <span className="truncate">{note.notebook}</span>
-            <CaretDownIcon size={12} className="shrink-0" />
-          </button>
-          {openMenu === 'notebook' && (
-            <Menu
-              items={notebooks}
-              selectedId={note.notebookId}
-              onPick={(id) => {
-                setMenu(null)
-                if (id !== note.notebookId) onMove(id)
-              }}
-            />
-          )}
+            <button
+              className={iconBtn}
+              aria-label="Expandir editor"
+              aria-pressed={expanded}
+              onClick={onToggleExpand}
+            >
+              {expanded ? <ArrowsInSimpleIcon size={20} /> : <ArrowsOutSimpleIcon size={20} />}
+            </button>
+          </Tooltip>
+          <Tooltip label="Atrás" shortcut="Mod+[">
+            <button
+              className={`${iconBtn} disabled:pointer-events-none disabled:opacity-40`}
+              id="nav-back"
+              aria-label="Atrás"
+              disabled={!canBack}
+              onClick={onBack}
+            >
+              <ArrowLeftIcon size={20} />
+            </button>
+          </Tooltip>
+          <Tooltip label="Adelante" shortcut="Mod+]">
+            <button
+              className={`${iconBtn} disabled:pointer-events-none disabled:opacity-40`}
+              id="nav-forward"
+              aria-label="Adelante"
+              disabled={!canForward}
+              onClick={onForward}
+            >
+              <ArrowRightIcon size={20} />
+            </button>
+          </Tooltip>
         </div>
 
-        <div className="flex-1" />
-
-        <div className="flex shrink-0 gap-0.5 rounded-md bg-surface p-0.5">
+        <div className="flex h-button shrink-0 rounded-lg border border-border">
           {views.map((v) => (
-            <button
-              key={v.id}
-              onClick={() => setView(v.id)}
-              data-selected={view === v.id}
-              className="rounded px-2.5 py-1 text-xs whitespace-nowrap text-muted hover:text-fg
-                data-[selected=true]:bg-row-selected data-[selected=true]:text-row-selected-fg"
-            >
-              {v.label}
-            </button>
+            <Tooltip key={v.id} label={v.label}>
+              <button
+                aria-label={v.label}
+                onClick={() => setView(v.id)}
+                data-selected={view === v.id}
+                className="flex w-11 items-center justify-center rounded-md text-muted hover:text-fg
+                data-[selected=true]:bg-row-selected data-[selected=true]:text-row-selected-fg
+                focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                <v.icon size={20} />
+              </button>
+            </Tooltip>
           ))}
         </div>
 
-        <button
-          className={`${iconBtn} shrink-0`}
-          title="Favorita"
-          aria-pressed={note.favorite}
-          onClick={onToggleFavorite}
-        >
-          <StarIcon weight={note.favorite ? 'fill' : 'regular'} />
-        </button>
-        {note.deletedAt === null ? (
-          <button className={`${iconBtn} shrink-0`} title="Mover a la papelera" onClick={onTrash}>
-            <TrashIcon />
-          </button>
-        ) : (
-          <button className={`${iconBtn} shrink-0`} title="Restaurar" onClick={onRestore}>
-            <ArrowCounterClockwiseIcon />
-          </button>
-        )}
+        <div className="flex items-center gap-1 justify-self-end">
+          <Tooltip label="Favorita" align="end">
+            <button
+              className={`${iconBtn} shrink-0`}
+              aria-label="Favorita"
+              aria-pressed={note.favorite}
+              onClick={onToggleFavorite}
+            >
+              <StarIcon size={20} weight={note.favorite ? 'fill' : 'regular'} />
+            </button>
+          </Tooltip>
+          {note.deletedAt === null ? (
+            <Tooltip label="Mover a la papelera" align="end">
+              <button
+                className={`${iconBtn} shrink-0`}
+                aria-label="Mover a la papelera"
+                onClick={onTrash}
+              >
+                <TrashIcon size={20} />
+              </button>
+            </Tooltip>
+          ) : (
+            <Tooltip label="Restaurar" align="end">
+              <button className={`${iconBtn} shrink-0`} aria-label="Restaurar" onClick={onRestore}>
+                <ArrowCounterClockwiseIcon size={20} />
+              </button>
+            </Tooltip>
+          )}
+          <div className="relative">
+            <Tooltip label="Más acciones" align="end">
+              <button
+                className={`${iconBtn} shrink-0 aria-expanded:bg-row-hover aria-expanded:text-fg`}
+                aria-label="Más acciones"
+                aria-haspopup="menu"
+                aria-expanded={openMenu === 'more'}
+                onClick={() => toggle('more')}
+              >
+                <DotsThreeVerticalIcon size={20} weight="bold" />
+              </button>
+            </Tooltip>
+            {openMenu === 'more' && (
+              <ContextMenu label="Más acciones" entries={moreEntries} onClose={closeMenu} />
+            )}
+          </div>
+        </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-12 py-8">
+      <div className="flex flex-1 flex-col overflow-y-auto px-3 pb-6">
         <input
           key={`title-${note.id}`}
           defaultValue={note.title}
           aria-label="Título"
           placeholder="Sin título"
           onChange={(e) => onChange({ title: e.target.value })}
-          className="w-full bg-transparent text-[26px] font-bold text-fg outline-none"
+          className="w-full bg-transparent text-xl text-fg outline-none"
         />
-        <div className="mt-2 mb-4 flex items-center gap-1.5 border-b border-border pb-4 text-[11px] text-faint">
+        <div className="mt-2 mb-3 flex items-center gap-2.5 text-xs text-faint">
+          <div className="relative flex min-w-0">
+            <button
+              title="Cambiar notebook"
+              aria-haspopup="menu"
+              aria-expanded={openMenu === 'notebook'}
+              onClick={() => toggle('notebook')}
+              className="flex min-w-0 items-center gap-1 font-bold text-fg hover:text-accent-300 focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              <BookIcon size={14} weight="bold" className="shrink-0" />
+              <span className="truncate">{note.notebook}</span>
+              <CaretDownIcon size={12} weight="bold" className="shrink-0" />
+            </button>
+            {openMenu === 'notebook' && (
+              <Menu
+                items={notebooks}
+                selectedId={note.notebookId}
+                onPick={(id) => {
+                  setMenu(null)
+                  if (id !== note.notebookId) onMove(id)
+                }}
+              />
+            )}
+          </div>
+
+          <div className="relative flex min-w-0">
+            <button
+              type="button"
+              aria-label={`Estado: ${statusLabels[note.status]}`}
+              aria-haspopup="menu"
+              aria-expanded={openMenu === 'status'}
+              onClick={() => toggle('status')}
+              className="flex items-center gap-1 hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              <StatusIcon status={note.status} size={14} />
+              <span className={note.status === 'none' ? '' : 'text-fg'}>
+                {note.status === 'none' ? 'Estado' : statusLabels[note.status]}
+              </span>
+              <CaretDownIcon size={10} className="shrink-0" />
+            </button>
+            {openMenu === 'status' && (
+              <Menu
+                items={noteStatuses.map((status) => ({ id: status, name: statusLabels[status] }))}
+                selectedId={note.status}
+                onPick={(id) => {
+                  setMenu(null)
+                  if (id !== note.status) onSetStatus(id as NoteStatus)
+                }}
+              />
+            )}
+          </div>
+
           {note.tags.map((tag) => (
             <span
               key={tag.id}
-              className="flex items-center gap-1 rounded-full bg-row-selected py-0.5 pr-1 pl-2 text-accent-300"
+              className="flex h-chip items-center gap-1 rounded-full bg-row-selected pr-1.5 pl-2 text-2xs text-accent-300"
             >
               {tag.name}
               <button
@@ -199,19 +380,27 @@ export default function Editor({
               />
             )}
           </div>
-          <span>· Editado {formatDate(note.updatedAt)}</span>
+          <span>Editado {formatDate(note.updatedAt)}</span>
         </div>
-        <div className={view === 'split' ? 'grid grid-cols-2 gap-6' : undefined}>
+        <div
+          className={`min-h-0 flex-1 ${view === 'split' ? 'grid grid-cols-2 gap-6' : 'flex flex-col'}`}
+        >
           {view !== 'preview' && (
-            <textarea
+            <MarkdownEditor
               key={`body-${note.id}`}
               defaultValue={note.body}
-              aria-label="Texto de la nota"
-              onChange={(e) => onChange({ body: e.target.value })}
-              className="h-[60vh] w-full resize-none bg-transparent font-mono text-[13px] leading-[22px] text-fg outline-none"
+              onChange={(body) => onChange({ body })}
             />
           )}
-          {view !== 'editor' && <Preview body={note.body} />}
+          {view !== 'editor' && (
+            <div className="flex min-w-0 flex-col gap-4">
+              <div className="flex flex-wrap gap-x-8 gap-y-2 rounded-xl bg-surface px-4 py-2.5">
+                <InfoItem icon={ClockIcon} label="Creada" value={fullDate(note.createdAt)} />
+                <InfoItem icon={NotePencilIcon} label="Editada" value={fullDate(note.updatedAt)} />
+              </div>
+              <Preview body={note.body} />
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -104,7 +104,7 @@ test('crea un notebook, mueve una nota y filtra la lista', async () => {
     await expect(after.items).toHaveCount(1)
     await expect(after.firstNote).toContainText(NOTE)
 
-    await page.getByTitle('Nueva nota').click()
+    await page.getByRole('button', { name: 'Nueva nota', exact: true }).click()
     await expect(after.items).toHaveCount(2)
     await expect(after.firstNote).toHaveAttribute('data-selected', 'true')
     await expect(after.notebookButton).toHaveText(NAME)

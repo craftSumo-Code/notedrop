@@ -11,6 +11,7 @@ function note(title: string, body: string): Note {
     notebook: 'Trabajo',
     tags: [],
     favorite: false,
+    status: 'none',
     deletedAt: null,
     createdAt: 0,
     updatedAt: 0

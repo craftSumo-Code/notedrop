@@ -13,6 +13,7 @@ import {
   moveNote,
   restoreNote,
   setFavorite,
+  setStatus,
   trashNote,
   updateNote
 } from './notes'
@@ -387,6 +388,34 @@ describe('base de datos', () => {
     expect(() => setFavorite(db, 'x', true, NOW)).toThrow(/Nota no encontrada/)
   })
 
+  it('las notas empiezan sin estado', () => {
+    expect(listNotes(db).every((n) => n.status === 'none')).toBe(true)
+  })
+
+  it('cambia el estado de una nota', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    const changed = setStatus(db, id, 'active', NOW + 60_000)
+
+    expect(changed.status).toBe('active')
+    expect(changed.updatedAt).toBe(NOW + 60_000)
+    expect(getNote(db, id)?.status).toBe('active')
+  })
+
+  it('poner el mismo estado no cambia la nota', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    setStatus(db, id, 'completed', NOW + 60_000)
+    const again = setStatus(db, id, 'completed', NOW + 120_000)
+
+    expect(again.updatedAt).toBe(NOW + 60_000)
+  })
+
+  it('rechaza un estado que no existe o una nota que no existe', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    // @ts-expect-error estado inválido a propósito
+    expect(() => setStatus(db, id, 'urgente', NOW)).toThrow(/Estado no válido/)
+    expect(() => setStatus(db, 'x', 'active', NOW)).toThrow(/Nota no encontrada/)
+  })
+
   it('la papelera empieza vacía', () => {
     expect(listTrash(db)).toEqual([])
   })
@@ -502,6 +531,46 @@ describe('migración de notebooks', () => {
         { id: 'nb1', name: 'Viejo', parentId: null },
         { id: child.id, name: 'Hijo', parentId: 'nb1' }
       ])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('migración de estados', () => {
+  it('agrega status a una base creada antes de los estados', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'notedrop-'))
+    const path = join(dir, 'old.db')
+    try {
+      const old = new Database(path)
+      old.exec(`
+        CREATE TABLE notebooks (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL UNIQUE,
+          parent_id TEXT,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE notes (
+          id TEXT PRIMARY KEY,
+          notebook_id TEXT NOT NULL REFERENCES notebooks(id),
+          title TEXT NOT NULL DEFAULT '',
+          body TEXT NOT NULL DEFAULT '',
+          favorite INTEGER NOT NULL DEFAULT 0,
+          deleted_at INTEGER,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        INSERT INTO notebooks (id, name, created_at, updated_at) VALUES ('nb1', 'Viejo', 1, 1);
+        INSERT INTO notes (id, notebook_id, title, created_at, updated_at)
+          VALUES ('n1', 'nb1', 'Vieja', 1, 1);
+      `)
+      old.close()
+
+      const db = openDatabase(path, NOW)
+      expect(getNote(db, 'n1')?.status).toBe('none')
+      expect(setStatus(db, 'n1', 'onHold', NOW).status).toBe('onHold')
+      db.close()
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

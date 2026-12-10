@@ -4,6 +4,7 @@ import {
   BookOpenIcon,
   CaretDownIcon,
   CaretRightIcon,
+  CaretUpIcon,
   FileTextIcon,
   PlusCircleIcon,
   StarIcon,
@@ -13,44 +14,56 @@ import type { Icon } from '@phosphor-icons/react'
 import type { Notebook, Tag } from '../../../shared/types'
 import { childrenOf } from '../lib/notebooks'
 import NewNotebookDialog from './NewNotebookDialog'
+import StatusIcon from './StatusIcon'
+import { listedStatuses, statusKey, statusLabels } from '../lib/status'
 
 const tagColors = ['bg-accent-500', 'bg-red', 'bg-yellow', 'bg-green']
 
 type ItemProps = {
   icon?: Icon
+  iconNode?: React.ReactNode
   dot?: string
   label: string
   count: number
   selected: boolean
+  indent?: number
   onClick: () => void
 }
 
 function Item({
   icon: IconCmp,
+  iconNode,
   dot,
   label,
   count,
   selected,
+  indent = 19,
   onClick
 }: ItemProps): React.JSX.Element {
   return (
     <button
       onClick={onClick}
       data-selected={selected}
-      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-fg
+      style={{ paddingLeft: indent }}
+      className="flex h-row w-full items-center gap-1.5 pr-4 text-left text-sm text-fg
         hover:bg-row-hover active:bg-row-active
         data-[selected=true]:bg-row-selected data-[selected=true]:text-row-selected-fg
         focus-visible:outline-2 focus-visible:outline-focus"
     >
-      {IconCmp ? (
-        <IconCmp className="shrink-0 text-muted in-data-[selected=true]:text-row-selected-fg" />
+      {iconNode ? (
+        <span className="flex size-4 shrink-0 items-center justify-center">{iconNode}</span>
+      ) : IconCmp ? (
+        <IconCmp
+          size={16}
+          className="shrink-0 text-muted in-data-[selected=true]:text-row-selected-fg"
+        />
       ) : (
         <span className="flex size-4 shrink-0 items-center justify-center">
           <span className={`size-2 rounded-full ${dot}`} />
         </span>
       )}
       <span className="flex-1 truncate">{label}</span>
-      <span aria-hidden="true" className="text-xs text-faint group-hover:invisible">
+      <span aria-hidden="true" className="text-2xs text-faint group-hover:invisible">
         {count}
       </span>
     </button>
@@ -59,22 +72,38 @@ function Item({
 
 type SectionProps = {
   title: string
-  addTitle: string
-  onAdd: () => void
+  addTitle?: string
+  onAdd?: () => void
+  open?: boolean
+  onToggle?: () => void
 }
 
-function Section({ title, addTitle, onAdd }: SectionProps): React.JSX.Element {
+function Section({ title, addTitle, onAdd, open, onToggle }: SectionProps): React.JSX.Element {
+  const Caret = open ? CaretUpIcon : CaretDownIcon
   return (
-    <div className="mt-4 mb-1 flex items-center px-2 text-[10px] font-semibold tracking-wider text-faint">
+    <div className="flex h-row items-center pr-4 pl-[17px] text-13 text-faint">
       <span className="flex-1">{title}</span>
-      <button
-        type="button"
-        title={addTitle}
-        onClick={onAdd}
-        className="rounded hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
-      >
-        <PlusCircleIcon size={14} />
-      </button>
+      {onAdd && (
+        <button
+          type="button"
+          title={addTitle}
+          onClick={onAdd}
+          className="rounded hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
+        >
+          <PlusCircleIcon size={14} />
+        </button>
+      )}
+      {onToggle && (
+        <button
+          type="button"
+          aria-label={`${open ? 'Ocultar' : 'Mostrar'} ${title}`}
+          aria-expanded={open}
+          onClick={onToggle}
+          className="rounded hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
+        >
+          <Caret size={14} />
+        </button>
+      )}
     </div>
   )
 }
@@ -107,7 +136,7 @@ function NameInput({ label, onSubmit, onClose }: NameInputProps): React.JSX.Elem
       aria-label={label}
       placeholder="Nombre"
       onKeyDown={handleKeyDown}
-      className="w-full rounded-md border border-border bg-surface px-2 py-1 text-sm text-fg outline-none focus:border-focus"
+      className="mx-3 my-1 h-input w-[calc(100%-24px)] rounded-md border border-border bg-surface px-2 text-sm text-fg outline-none focus:border-focus"
     />
   )
 }
@@ -134,24 +163,24 @@ function NotebookNode(props: NotebookNodeProps): React.JSX.Element {
 
   return (
     <>
-      <div className="group relative flex items-center" style={{ paddingLeft: depth * 12 }}>
-        {children.length > 0 ? (
+      <div className="group relative flex items-center">
+        {children.length > 0 && (
           <button
             type="button"
             aria-label={`${isOpen ? 'Cerrar' : 'Abrir'} ${notebook.name}`}
             aria-expanded={isOpen}
             onClick={() => props.onToggle(notebook.id)}
-            className="flex size-4 shrink-0 items-center justify-center rounded text-faint
+            style={{ left: 13 + depth * 14 }}
+            className="absolute z-10 flex size-4 items-center justify-center rounded text-faint
               hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
           >
             <Caret size={10} weight="bold" />
           </button>
-        ) : (
-          <span className="size-4 shrink-0" />
         )}
         <div className="min-w-0 flex-1">
           <Item
             icon={BookIcon}
+            indent={33 + depth * 14}
             label={notebook.name}
             count={counts[notebook.id] ?? 0}
             selected={selected === notebook.id}
@@ -162,8 +191,8 @@ function NotebookNode(props: NotebookNodeProps): React.JSX.Element {
           type="button"
           aria-label={`Entrar a ${notebook.name}`}
           onClick={() => props.onEnter(notebook.id)}
-          className="absolute right-1 flex items-center gap-0.5 rounded-full border border-border bg-bg
-            px-2 py-0.5 text-[10px] text-muted opacity-0 group-hover:opacity-100 hover:text-fg
+          className="absolute right-3 flex h-chip items-center gap-0.5 rounded-full border border-border bg-bg
+            px-2 text-2xs text-muted opacity-0 group-hover:opacity-100 hover:text-fg
             focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-focus"
         >
           Detalle
@@ -190,7 +219,7 @@ function Breadcrumb({ path, onRoot, onEnter }: BreadcrumbProps): React.JSX.Eleme
   return (
     <nav
       aria-label="Ubicación"
-      className="mb-2 flex items-center gap-1 border-b border-border px-2 pb-2 text-sm text-fg"
+      className="flex h-row shrink-0 items-center gap-2 border-b border-border pr-4 pl-[17px] text-sm text-fg"
     >
       <button
         type="button"
@@ -207,7 +236,7 @@ function Breadcrumb({ path, onRoot, onEnter }: BreadcrumbProps): React.JSX.Eleme
           <button
             type="button"
             onClick={() => onEnter(nb.id)}
-            className="truncate rounded text-muted hover:text-fg
+            className="truncate rounded text-xs text-muted hover:text-fg
               focus-visible:outline-2 focus-visible:outline-focus"
           >
             {nb.name}
@@ -254,6 +283,7 @@ export default function Sidebar({
   const [adding, setAdding] = useState<Adding>(null)
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [root, setRoot] = useState<string | null>(null)
+  const [statusOpen, setStatusOpen] = useState(true)
   const path = pathTo(notebooks, root)
   const current = path[path.length - 1]
 
@@ -277,7 +307,7 @@ export default function Sidebar({
   const addingParentId = adding?.kind === 'notebook' ? adding.parentId : undefined
 
   return (
-    <nav className="flex flex-col gap-0.5">
+    <nav className="flex flex-col">
       {current ? (
         <>
           <Breadcrumb path={path} onRoot={() => setRoot(null)} onEnter={enter} />
@@ -309,7 +339,7 @@ export default function Sidebar({
       )}
 
       <Section
-        title="NOTEBOOKS"
+        title="Notebooks"
         addTitle={current ? `Nuevo notebook en ${current.name}` : 'Nuevo notebook'}
         onAdd={() => setAdding({ kind: 'notebook', parentId: current?.id ?? null })}
       />
@@ -328,21 +358,21 @@ export default function Sidebar({
         />
       ))}
 
-      {!current && (
-        <>
-          <div className="h-3" />
+      <Section title="Estado" open={statusOpen} onToggle={() => setStatusOpen((v) => !v)} />
+      {statusOpen &&
+        listedStatuses.map((status) => (
           <Item
-            icon={TrashIcon}
-            label="Papelera"
-            count={counts.trash}
-            selected={selected === 'trash'}
-            onClick={() => onSelect('trash')}
+            key={status}
+            iconNode={<StatusIcon status={status} />}
+            label={statusLabels[status]}
+            count={counts[statusKey(status)] ?? 0}
+            selected={selected === statusKey(status)}
+            onClick={() => onSelect(statusKey(status))}
           />
-        </>
-      )}
+        ))}
 
       <Section
-        title="ETIQUETAS"
+        title="Etiquetas"
         addTitle="Nueva etiqueta"
         onAdd={() => setAdding({ kind: 'tag' })}
       />
@@ -363,6 +393,18 @@ export default function Sidebar({
           onClick={() => onSelect(t.id)}
         />
       ))}
+
+      {!current && (
+        <>
+          <Item
+            icon={TrashIcon}
+            label="Papelera"
+            count={counts.trash}
+            selected={selected === 'trash'}
+            onClick={() => onSelect('trash')}
+          />
+        </>
+      )}
 
       {addingParentId !== undefined && (
         <NewNotebookDialog

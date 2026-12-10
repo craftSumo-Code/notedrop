@@ -39,12 +39,12 @@ function locators(page: Page): Locators {
     notebookName: page.getByRole('textbox', { name: 'Nombre del notebook', exact: true }),
     items: page.locator('section ul > li'),
     search: page.getByRole('textbox', { name: 'Buscar notas', exact: true }),
-    newNote: page.getByTitle('Nueva nota', { exact: true }),
-    star: page.getByTitle('Favorita', { exact: true }),
+    newNote: page.getByRole('button', { name: 'Nueva nota', exact: true }),
+    star: page.getByRole('button', { name: 'Favorita', exact: true }),
     tagMenuButton: page.getByRole('button', { name: '+ etiqueta', exact: true }),
     menuItem: (name) => page.getByRole('menuitem', { name, exact: true }),
-    moveToTrash: page.getByTitle('Mover a la papelera', { exact: true }),
-    emptyTrash: page.getByTitle('Vaciar papelera', { exact: true }),
+    moveToTrash: page.getByRole('button', { name: 'Mover a la papelera', exact: true }),
+    emptyTrash: page.getByRole('button', { name: 'Vaciar papelera', exact: true }),
     confirmEmpty: section.getByRole('button', { name: 'Borrar', exact: true })
   }
 }
