@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest'
+import type { Notebook } from '../../../shared/types'
+import { childrenOf, subtreeIds, withSubtreeCounts } from './notebooks'
+
+const notebooks: Notebook[] = [
+  { id: 'A', name: 'A', parentId: null },
+  { id: 'B', name: 'B', parentId: 'A' },
+  { id: 'C', name: 'C', parentId: 'B' },
+  { id: 'D', name: 'D', parentId: null }
+]
+
+describe('childrenOf', () => {
+  it('sin padre devuelve los notebooks de la raíz, en orden', () => {
+    expect(childrenOf(notebooks, null).map((nb) => nb.id)).toEqual(['A', 'D'])
+  })
+
+  it('con padre devuelve solo sus hijos directos', () => {
+    expect(childrenOf(notebooks, 'A').map((nb) => nb.id)).toEqual(['B'])
+    expect(childrenOf(notebooks, 'C')).toEqual([])
+  })
+})
+
+describe('subtreeIds', () => {
+  it('incluye al notebook y a todos sus descendientes', () => {
+    expect(subtreeIds(notebooks, 'A')).toEqual(new Set(['A', 'B', 'C']))
+  })
+
+  it('un notebook sin hijos solo se incluye a sí mismo', () => {
+    expect(subtreeIds(notebooks, 'D')).toEqual(new Set(['D']))
+  })
+})
+
+describe('withSubtreeCounts', () => {
+  it('suma a cada notebook las notas de sus descendientes', () => {
+    const counts = { all: 6, favorites: 0, trash: 0, A: 1, B: 2, C: 3, t1: 4 }
+
+    expect(withSubtreeCounts(counts, notebooks)).toEqual({
+      all: 6,
+      favorites: 0,
+      trash: 0,
+      A: 6,
+      B: 5,
+      C: 3,
+      D: 0,
+      t1: 4
+    })
+  })
+})
