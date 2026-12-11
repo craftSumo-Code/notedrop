@@ -72,7 +72,7 @@ function ResizeHandle({ width, onResize }: ResizeHandleProps): React.JSX.Element
       onPointerDown={handlePointerDown}
       onKeyDown={handleKeyDown}
       onDoubleClick={() => onResize(SIDEBAR_DEFAULT)}
-      className="absolute top-0 -right-0.75 z-20 h-full w-1.5 cursor-col-resize
+      className="absolute top-0 -right-[7px] z-20 h-full w-1.5 cursor-col-resize
         hover:bg-focus/40 focus-visible:bg-focus/60 focus-visible:outline-none"
     />
   )
