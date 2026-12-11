@@ -53,8 +53,11 @@ async function thumbPixels(page: Page): Promise<number> {
   }, png.toString('base64'))
 }
 
-/** Which element gets the pointer at each column: the scrollbar, the note list edge. */
-async function hitColumns(page: Page): Promise<{ scrollbar: string[]; noteList: string[] }> {
+/**
+ * Who gets the pointer on each scrollbar column, and how many px of the note list the resize
+ * handle covers (2px on master: it is centered on the sidebar border).
+ */
+async function hitColumns(page: Page): Promise<{ scrollbar: string[]; handleOverList: number }> {
   return page.evaluate(() => {
     const el = document.querySelector('aside .scroll-thin') as HTMLElement
     const r = el.getBoundingClientRect()
@@ -70,17 +73,9 @@ async function hitColumns(page: Page): Promise<{ scrollbar: string[]; noteList: 
     for (let x = r.left + el.clientWidth + 0.5; x < r.left + el.offsetWidth; x++) {
       scrollbar.push(owner(x, (r.top + r.bottom) / 2))
     }
-    const row = document.querySelectorAll('section ul > li button')[1].getBoundingClientRect()
-    const list = document.querySelector('section')!.getBoundingClientRect().left
-    const noteList: string[] = []
-    for (let dx = 2; dx <= 5; dx++) {
-      noteList.push(
-        document.elementFromPoint(list + dx, row.top + row.height / 2)?.closest('[role=separator]')
-          ? 'handle'
-          : 'row'
-      )
-    }
-    return { scrollbar, noteList }
+    const handle = document.querySelector('[role=separator]')!.getBoundingClientRect()
+    const list = document.querySelector('section')!.getBoundingClientRect()
+    return { scrollbar, handleOverList: handle.right - list.left }
   })
 }
 
@@ -125,10 +120,10 @@ test('con muchas etiquetas el sidebar usa una barra fina y las etiquetas se pued
     await page.waitForTimeout(200)
     expect(await thumbPixels(page)).toBeGreaterThan(500)
 
-    // Then: el handle de resize no tapa la barra ni el borde de la lista de notas
+    // Then: el handle de resize no tapa la barra y no tapa más de la lista de notas que en master (2px)
     const hits = await hitColumns(page)
     expect(hits.scrollbar.every((h) => h === 'sidebar')).toBe(true)
-    expect(hits.noteList).toEqual(['row', 'row', 'row', 'row'])
+    expect(hits.handleOverList).toBeLessThanOrEqual(2.5)
 
     // When: dos clics en el mismo punto del caret, Then: colapsa y vuelve a abrir sin correrse
     await scroller.evaluate((el) => el.scrollTo(0, 0))
