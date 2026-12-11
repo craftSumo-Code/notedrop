@@ -41,6 +41,7 @@ export type Api = {
   notebooks: {
     list: () => Promise<Notebook[]>
     create: (name: string, parentId?: string) => Promise<Notebook>
+    move: (id: string, parentId: string | null) => Promise<Notebook>
   }
   tags: {
     list: () => Promise<Tag[]>

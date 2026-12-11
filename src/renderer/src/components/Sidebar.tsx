@@ -13,6 +13,8 @@ import {
 import type { Icon } from '@phosphor-icons/react'
 import type { Notebook, Tag } from '../../../shared/types'
 import { childrenOf } from '../lib/notebooks'
+import ContextMenu from './ContextMenu'
+import MoveNotebookDialog from './MoveNotebookDialog'
 import NewNotebookDialog from './NewNotebookDialog'
 import StatusIcon from './StatusIcon'
 import { listedStatuses, statusKey, statusLabels } from '../lib/status'
@@ -153,6 +155,7 @@ type NotebookNodeProps = {
   onToggle: (id: string) => void
   onSelect: (key: string) => void
   onEnter: (id: string) => void
+  onMenu: (id: string, position: { x: number; y: number }) => void
 }
 
 function NotebookNode(props: NotebookNodeProps): React.JSX.Element {
@@ -163,7 +166,13 @@ function NotebookNode(props: NotebookNodeProps): React.JSX.Element {
 
   return (
     <>
-      <div className="group relative flex items-center">
+      <div
+        className="group relative flex items-center"
+        onContextMenu={(e) => {
+          e.preventDefault()
+          props.onMenu(notebook.id, { x: e.clientX, y: e.clientY })
+        }}
+      >
         {children.length > 0 && (
           <button
             type="button"
@@ -268,6 +277,7 @@ type Props = {
   selected: string
   onSelect: (key: string) => void
   onCreateNotebook: (name: string, parentId?: string) => Promise<boolean>
+  onMoveNotebook: (id: string, parentId: string | null) => Promise<boolean>
   onCreateTag: (name: string) => Promise<boolean>
 }
 
@@ -278,12 +288,15 @@ export default function Sidebar({
   selected,
   onSelect,
   onCreateNotebook,
+  onMoveNotebook,
   onCreateTag
 }: Props): React.JSX.Element {
   const [adding, setAdding] = useState<Adding>(null)
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [root, setRoot] = useState<string | null>(null)
   const [statusOpen, setStatusOpen] = useState(true)
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
+  const [moving, setMoving] = useState<string | null>(null)
   const path = pathTo(notebooks, root)
   const current = path[path.length - 1]
 
@@ -304,6 +317,17 @@ export default function Sidebar({
     onSelect(id)
   }
 
+  const moveNotebook = async (id: string, parentId: string | null): Promise<boolean> => {
+    const moved = await onMoveNotebook(id, parentId)
+    if (moved && parentId) {
+      // Show the notebook in its new place
+      setOpen((list) => new Set([...list, ...pathTo(notebooks, parentId).map((nb) => nb.id)]))
+    }
+    return moved
+  }
+
+  const menuNotebook = notebooks.find((nb) => nb.id === menu?.id)
+  const movingNotebook = notebooks.find((nb) => nb.id === moving)
   const addingParentId = adding?.kind === 'notebook' ? adding.parentId : undefined
 
   return (
@@ -355,8 +379,19 @@ export default function Sidebar({
           onToggle={toggle}
           onSelect={onSelect}
           onEnter={enter}
+          onMenu={(id, position) => setMenu({ id, ...position })}
         />
       ))}
+      {menu && menuNotebook && (
+        <div>
+          <ContextMenu
+            label={`Acciones de ${menuNotebook.name}`}
+            position={menu}
+            entries={[{ label: 'Mover notebook…', onSelect: () => setMoving(menu.id) }]}
+            onClose={() => setMenu(null)}
+          />
+        </div>
+      )}
 
       <Section title="Estado" open={statusOpen} onToggle={() => setStatusOpen((v) => !v)} />
       {statusOpen &&
@@ -404,6 +439,15 @@ export default function Sidebar({
             onClick={() => onSelect('trash')}
           />
         </>
+      )}
+
+      {movingNotebook && (
+        <MoveNotebookDialog
+          notebook={movingNotebook}
+          notebooks={notebooks}
+          onMove={(parentId) => moveNotebook(movingNotebook.id, parentId)}
+          onClose={() => setMoving(null)}
+        />
       )}
 
       {addingParentId !== undefined && (

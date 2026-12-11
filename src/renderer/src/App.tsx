@@ -322,6 +322,16 @@ function App(): React.JSX.Element {
     }
   }
 
+  const handleMoveNotebook = async (id: string, parentId: string | null): Promise<boolean> => {
+    try {
+      const moved = await window.api.notebooks.move(id, parentId)
+      setNotebooks((list) => list.map((nb) => (nb.id === id ? moved : nb)))
+      return true
+    } catch {
+      return false
+    }
+  }
+
   const handleCreateTag = async (name: string): Promise<boolean> => {
     try {
       const tag = await window.api.tags.create(name)
@@ -479,6 +489,7 @@ function App(): React.JSX.Element {
               selected={selected}
               onSelect={handleSelect}
               onCreateNotebook={handleCreateNotebook}
+              onMoveNotebook={handleMoveNotebook}
               onCreateTag={handleCreateTag}
             />
           </div>

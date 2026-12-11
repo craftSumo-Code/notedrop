@@ -7,11 +7,18 @@ export type MenuEntry =
 type Props = {
   label: string
   entries: MenuEntry[]
+  /** Opens at this point of the window (right click) instead of under its trigger. */
+  position?: { x: number; y: number }
   onClose: () => void
 }
 
 /** Dropdown menu under its trigger, right aligned: groups split by separators, shortcuts on the right. */
-export default function ContextMenu({ label, entries, onClose }: Props): React.JSX.Element {
+export default function ContextMenu({
+  label,
+  entries,
+  position,
+  onClose
+}: Props): React.JSX.Element {
   const ref = useRef<HTMLUListElement>(null)
   const close = useRef(onClose)
 
@@ -54,7 +61,9 @@ export default function ContextMenu({ label, entries, onClose }: Props): React.J
       ref={ref}
       role="menu"
       aria-label={label}
-      className="absolute top-full right-0 z-30 mt-2 w-menu rounded-xl border border-border bg-surface py-1 shadow-lg"
+      style={position && { left: position.x, top: position.y }}
+      className={`${position ? 'fixed' : 'absolute top-full right-0 mt-2'} z-30 w-menu rounded-xl border
+        border-border bg-surface py-1 shadow-lg`}
     >
       {entries.map((entry, i) =>
         entry === 'separator' ? (

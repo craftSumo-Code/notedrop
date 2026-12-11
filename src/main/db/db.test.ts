@@ -17,7 +17,7 @@ import {
   trashNote,
   updateNote
 } from './notes'
-import { createNotebook, listNotebooks } from './notebooks'
+import { createNotebook, listNotebooks, moveNotebook } from './notebooks'
 import { createTag, listTags, tagNote, untagNote } from './tags'
 import { seedIfEmpty } from './seed'
 
@@ -208,6 +208,49 @@ describe('base de datos', () => {
   it('no crea un notebook repetido', () => {
     expect(() => createNotebook(db, 'Trabajo', NOW)).toThrow(/Ya existe ese notebook/)
     expect(listNotebooks(db)).toHaveLength(4)
+  })
+
+  it('mueve un notebook dentro de otro y lo vuelve a la raíz', () => {
+    const trabajo = notebookId(db, 'Trabajo')
+    const ideas = notebookId(db, 'Ideas')
+
+    expect(moveNotebook(db, ideas, trabajo, NOW + 1_000)).toEqual({
+      id: ideas,
+      name: 'Ideas',
+      parentId: trabajo
+    })
+    expect(listNotebooks(db).find((nb) => nb.id === ideas)?.parentId).toBe(trabajo)
+
+    moveNotebook(db, ideas, null, NOW + 2_000)
+    expect(listNotebooks(db).find((nb) => nb.id === ideas)?.parentId).toBeNull()
+  })
+
+  it('mueve un notebook con sus hijos', () => {
+    const trabajo = notebookId(db, 'Trabajo')
+    const personal = notebookId(db, 'Personal')
+    const clientes = createNotebook(db, 'Clientes', NOW, trabajo)
+
+    moveNotebook(db, trabajo, personal, NOW + 1_000)
+
+    expect(listNotebooks(db).find((nb) => nb.id === trabajo)?.parentId).toBe(personal)
+    expect(listNotebooks(db).find((nb) => nb.id === clientes.id)?.parentId).toBe(trabajo)
+  })
+
+  it('no mueve un notebook dentro de sí mismo ni de un hijo', () => {
+    const trabajo = notebookId(db, 'Trabajo')
+    const clientes = createNotebook(db, 'Clientes', NOW, trabajo)
+    const nietos = createNotebook(db, 'Nietos', NOW, clientes.id)
+
+    expect(() => moveNotebook(db, trabajo, trabajo)).toThrow(/dentro de sí mismo/)
+    expect(() => moveNotebook(db, trabajo, nietos.id)).toThrow(/dentro de sí mismo/)
+    expect(listNotebooks(db).find((nb) => nb.id === trabajo)?.parentId).toBeNull()
+  })
+
+  it('no mueve un notebook que no existe ni a un padre que no existe', () => {
+    const trabajo = notebookId(db, 'Trabajo')
+
+    expect(() => moveNotebook(db, 'x', null)).toThrow(/Notebook no encontrado/)
+    expect(() => moveNotebook(db, trabajo, 'x')).toThrow(/Notebook padre no encontrado/)
   })
 
   it('crea una nota en el notebook elegido', () => {

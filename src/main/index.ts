@@ -16,7 +16,7 @@ import {
   trashNote,
   updateNote
 } from './db/notes'
-import { createNotebook, listNotebooks } from './db/notebooks'
+import { createNotebook, listNotebooks, moveNotebook } from './db/notebooks'
 import { createTag, listTags, tagNote, untagNote } from './db/tags'
 import type { NoteChanges, NoteStatus } from '../shared/types'
 
@@ -107,6 +107,9 @@ app.whenReady().then(() => {
   ipcMain.handle('notebooks:list', () => listNotebooks(db))
   ipcMain.handle('notebooks:create', (_event, name: string, parentId?: string) =>
     createNotebook(db, name, Date.now(), parentId)
+  )
+  ipcMain.handle('notebooks:move', (_event, id: string, parentId: string | null) =>
+    moveNotebook(db, id, parentId)
   )
   ipcMain.handle('notes:tag', (_event, id: string, tagId: string) => tagNote(db, id, tagId))
   ipcMain.handle('notes:untag', (_event, id: string, tagId: string) => untagNote(db, id, tagId))
