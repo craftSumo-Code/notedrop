@@ -323,6 +323,14 @@ export default function Sidebar({
     onSelect(id)
   }
 
+  const createTag = async (name: string): Promise<boolean> => {
+    const created = await onCreateTag(name)
+    if (created) {
+      setTagsOpen(true)
+    }
+    return created
+  }
+
   const moveNotebook = async (id: string, parentId: string | null): Promise<boolean> => {
     const moved = await onMoveNotebook(id, parentId)
     if (moved && parentId) {
@@ -422,7 +430,7 @@ export default function Sidebar({
       {adding?.kind === 'tag' && (
         <NameInput
           label="Nombre de la etiqueta"
-          onSubmit={onCreateTag}
+          onSubmit={createTag}
           onClose={() => setAdding(null)}
         />
       )}
