@@ -3,10 +3,10 @@ import type { Notebook } from '../../../shared/types'
 import { childrenOf, flattenTree, subtreeIds, withSubtreeCounts } from './notebooks'
 
 const notebooks: Notebook[] = [
-  { id: 'A', name: 'A', parentId: null },
-  { id: 'B', name: 'B', parentId: 'A' },
-  { id: 'C', name: 'C', parentId: 'B' },
-  { id: 'D', name: 'D', parentId: null }
+  { id: 'A', name: 'A', parentId: null, icon: null },
+  { id: 'B', name: 'B', parentId: 'A', icon: null },
+  { id: 'C', name: 'C', parentId: 'B', icon: null },
+  { id: 'D', name: 'D', parentId: null, icon: null }
 ]
 
 describe('childrenOf', () => {

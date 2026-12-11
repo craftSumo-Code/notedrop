@@ -1,10 +1,42 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookIcon } from '@phosphor-icons/react'
+import { BookIcon, TagIcon } from '@phosphor-icons/react'
+import { notebookTemplates } from '../../../shared/notebookTemplates'
+import { notebookIcon } from '../lib/notebookIcons'
+
+const EMPTY = 'empty'
 
 type Props = {
   parentName?: string
-  onCreate: (name: string) => Promise<boolean>
+  onCreate: (name: string, templateId?: string) => Promise<boolean>
   onClose: () => void
+}
+
+type OptionProps = {
+  value: string
+  checked: boolean
+  onSelect: (value: string) => void
+  children: React.ReactNode
+}
+
+function Option({ value, checked, onSelect, children }: OptionProps): React.JSX.Element {
+  return (
+    <label
+      data-checked={checked}
+      className="flex cursor-pointer items-start gap-3 rounded-lg border border-border px-3 py-3
+        hover:bg-row-hover data-[checked=true]:border-accent-400 data-[checked=true]:bg-row-selected
+        has-focus-visible:outline-2 has-focus-visible:outline-focus"
+    >
+      <input
+        type="radio"
+        name="start"
+        value={value}
+        checked={checked}
+        onChange={() => onSelect(value)}
+        className="mt-1 accent-accent-400"
+      />
+      <span className="flex min-w-0 flex-col gap-1">{children}</span>
+    </label>
+  )
 }
 
 export default function NewNotebookDialog({
@@ -17,6 +49,7 @@ export default function NewNotebookDialog({
   const [name, setName] = useState('')
   const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [start, setStart] = useState(EMPTY)
 
   useEffect(() => {
     dialogRef.current?.showModal()
@@ -30,7 +63,7 @@ export default function NewNotebookDialog({
     }
 
     setSaving(true)
-    const created = await onCreate(name)
+    const created = await onCreate(name, start === EMPTY ? undefined : start)
     setSaving(false)
     if (created) {
       onClose()
@@ -97,22 +130,45 @@ export default function NewNotebookDialog({
 
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 text-xs font-semibold text-muted">Empezar desde</legend>
-            <label
-              className="flex cursor-pointer items-start gap-3 rounded-lg border border-accent-400
-                bg-row-selected px-3 py-3"
-            >
-              <input
-                type="radio"
-                name="start"
-                value="empty"
-                defaultChecked
-                className="mt-1 accent-accent-400"
-              />
-              <span className="flex flex-col gap-0.5">
+            <div className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto">
+              <Option value={EMPTY} checked={start === EMPTY} onSelect={setStart}>
                 <span className="text-sm font-semibold">Notebook vacío</span>
                 <span className="text-xs text-muted">Un notebook sin nada adentro.</span>
-              </span>
-            </label>
+              </Option>
+
+              {notebookTemplates.map((template) => {
+                const TemplateIcon = notebookIcon(template.icon)
+                return (
+                  <Option
+                    key={template.id}
+                    value={template.id}
+                    checked={start === template.id}
+                    onSelect={setStart}
+                  >
+                    <span className="flex items-center gap-2 text-sm font-semibold">
+                      <TemplateIcon size={16} className="shrink-0 text-accent-300" />
+                      {template.name}
+                    </span>
+                    <span className="text-xs text-muted">{template.description}</span>
+                    <span className="flex items-start gap-1.5 text-xs text-muted">
+                      <BookIcon size={12} className="mt-0.5 shrink-0" />
+                      <span>{template.notebooks.map((nb) => nb.name).join(' · ')}</span>
+                    </span>
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <TagIcon size={12} className="shrink-0 text-muted" />
+                      {template.tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="rounded-full border border-border px-2 text-2xs text-muted"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </span>
+                  </Option>
+                )
+              })}
+            </div>
           </fieldset>
         </div>
 

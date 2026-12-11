@@ -22,6 +22,8 @@ const api: Api = {
   notebooks: {
     list: () => ipcRenderer.invoke('notebooks:list'),
     create: (name, parentId) => ipcRenderer.invoke('notebooks:create', name, parentId),
+    createFromTemplate: (name, templateId, parentId) =>
+      ipcRenderer.invoke('notebooks:createFromTemplate', name, templateId, parentId),
     move: (id, parentId) => ipcRenderer.invoke('notebooks:move', id, parentId)
   },
   tags: {
