@@ -21,8 +21,10 @@ body {
 }
 
 /* Thin theme-colored scrollbar. The thumb is always painted: Chromium does not
-   repaint ::-webkit-scrollbar-thumb when the container's :hover changes. */
+   repaint ::-webkit-scrollbar-thumb when the container's :hover changes.
+   The gutter is reserved so content does not shift when overflow comes and goes. */
 @utility scroll-thin {
+  scrollbar-gutter: stable;
   &::-webkit-scrollbar {
     width: 6px;
   }
