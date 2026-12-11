@@ -20,7 +20,8 @@ body {
   -webkit-app-region: no-drag;
 }
 
-/* Thin theme-colored scrollbar, thumb shown only on hover */
+/* Thin theme-colored scrollbar. The thumb is always painted: Chromium does not
+   repaint ::-webkit-scrollbar-thumb when the container's :hover changes. */
 @utility scroll-thin {
   &::-webkit-scrollbar {
     width: 6px;
@@ -30,9 +31,6 @@ body {
   }
   &::-webkit-scrollbar-thumb {
     border-radius: 3px;
-    background: transparent;
-  }
-  &:hover::-webkit-scrollbar-thumb {
     background: var(--color-border);
   }
   &::-webkit-scrollbar-thumb:hover {
