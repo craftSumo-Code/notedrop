@@ -28,3 +28,19 @@ export function withSubtreeCounts(
   }
   return totals
 }
+
+export type TreeEntry = { notebook: Notebook; depth: number }
+
+/** Notebooks in tree order (each parent followed by its children), skipping the `exclude` ids. */
+export function flattenTree(notebooks: Notebook[], exclude = new Set<string>()): TreeEntry[] {
+  const entries: TreeEntry[] = []
+  const walk = (parentId: string | null, depth: number): void => {
+    for (const nb of childrenOf(notebooks, parentId)) {
+      if (exclude.has(nb.id)) continue
+      entries.push({ notebook: nb, depth })
+      walk(nb.id, depth + 1)
+    }
+  }
+  walk(null, 0)
+  return entries
+}

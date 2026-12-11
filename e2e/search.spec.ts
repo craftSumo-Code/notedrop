@@ -36,7 +36,7 @@ function locators(page: Page): Locators {
     noteInList: (title) => section.getByRole('button', { name: new RegExp(`^${title}`) }),
     title: page.getByRole('textbox', { name: 'Título', exact: true }),
     noNote: page.getByText('Elegí una nota'),
-    newNote: page.getByTitle('Nueva nota', { exact: true })
+    newNote: page.getByRole('button', { name: 'Nueva nota', exact: true })
   }
 }
 

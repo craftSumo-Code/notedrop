@@ -48,11 +48,11 @@ function locators(page: Page): Locators {
     noteInList: (title) => section.getByRole('button', { name: new RegExp(`^${title}`) }),
     title: page.getByRole('textbox', { name: 'Título', exact: true }),
     noNote: page.getByText('Elegí una nota'),
-    newNote: page.getByTitle('Nueva nota', { exact: true }),
-    star: page.getByTitle('Favorita', { exact: true }),
-    moveToTrash: page.getByTitle('Mover a la papelera', { exact: true }),
-    restore: page.getByTitle('Restaurar', { exact: true }),
-    emptyTrash: page.getByTitle('Vaciar papelera', { exact: true }),
+    newNote: page.getByRole('button', { name: 'Nueva nota', exact: true }),
+    star: page.getByRole('button', { name: 'Favorita', exact: true }),
+    moveToTrash: page.getByRole('button', { name: 'Mover a la papelera', exact: true }),
+    restore: page.getByRole('button', { name: 'Restaurar', exact: true }),
+    emptyTrash: page.getByRole('button', { name: 'Vaciar papelera', exact: true }),
     confirmEmpty: section.getByRole('button', { name: 'Borrar', exact: true }),
     cancelEmpty: section.getByRole('button', { name: 'Cancelar', exact: true })
   }

@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto'
 import type Database from 'better-sqlite3'
-import type { Note, NoteChanges, Tag } from '../../shared/types'
+import { noteStatuses } from '../../shared/types'
+import type { Note, NoteChanges, NoteStatus, Tag } from '../../shared/types'
 
 type NoteRow = {
   id: string
@@ -9,6 +10,7 @@ type NoteRow = {
   notebook_id: string
   notebook: string
   favorite: number
+  status: NoteStatus
   deleted_at: number | null
   created_at: number
   updated_at: number
@@ -18,7 +20,7 @@ type NoteTagRow = { note_id: string; id: string; name: string }
 
 const selectSql = `
   SELECT notes.id, notes.title, notes.body, notes.notebook_id, notebooks.name AS notebook,
-    notes.favorite, notes.deleted_at, notes.created_at, notes.updated_at
+    notes.favorite, notes.status, notes.deleted_at, notes.created_at, notes.updated_at
   FROM notes
   JOIN notebooks ON notebooks.id = notes.notebook_id
 `
@@ -79,6 +81,10 @@ const favoriteSql = `
   UPDATE notes SET favorite = ?, updated_at = ? WHERE id = ?
 `
 
+const statusSql = `
+  UPDATE notes SET status = ?, updated_at = ? WHERE id = ?
+`
+
 const trashNoteSql = `
   UPDATE notes SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL
 `
@@ -104,6 +110,7 @@ function toNote(row: NoteRow, tags: Tag[]): Note {
     notebook: row.notebook,
     tags,
     favorite: row.favorite === 1,
+    status: row.status,
     deletedAt: row.deleted_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at
@@ -211,6 +218,28 @@ export function setFavorite(
 
   if (note.favorite !== favorite) {
     db.prepare(favoriteSql).run(favorite ? 1 : 0, now, id)
+  }
+
+  return getNote(db, id) as Note
+}
+
+export function setStatus(
+  db: Database.Database,
+  id: string,
+  status: NoteStatus,
+  now = Date.now()
+): Note {
+  if (!noteStatuses.includes(status)) {
+    throw new Error('Estado no válido')
+  }
+
+  const note = getNote(db, id)
+  if (!note) {
+    throw new Error('Nota no encontrada')
+  }
+
+  if (note.status !== status) {
+    db.prepare(statusSql).run(status, now, id)
   }
 
   return getNote(db, id) as Note

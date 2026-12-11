@@ -4,10 +4,79 @@ import NoteList from './components/NoteList'
 import Editor from './components/Editor'
 import { countNotes } from './lib/counts'
 import { searchNotes } from './lib/search'
+import { nextSort, parseSort, sortNotes } from './lib/sort'
+import { back, forward, push, startHistory } from './lib/history'
+import type { History } from './lib/history'
+import type { Sort, SortField } from './lib/sort'
 import { subtreeIds, withSubtreeCounts } from './lib/notebooks'
-import type { Note, NoteChanges, Notebook, Tag } from '../../shared/types'
+import type { Note, NoteChanges, NoteStatus, Notebook, Tag } from '../../shared/types'
+import { statusFromKey, statusLabels } from './lib/status'
 
 const SAVE_DELAY = 500
+const SIDEBAR_DEFAULT = 280
+const SIDEBAR_MIN = 200
+const SIDEBAR_MAX = 400
+const SIDEBAR_KEY = 'sidebarWidth'
+
+function clampWidth(width: number): number {
+  return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(width)))
+}
+
+function savedWidth(): number {
+  try {
+    const value = Number(localStorage.getItem(SIDEBAR_KEY))
+    return value ? clampWidth(value) : SIDEBAR_DEFAULT
+  } catch {
+    return SIDEBAR_DEFAULT
+  }
+}
+
+type ResizeHandleProps = {
+  width: number
+  onResize: (width: number) => void
+}
+
+function ResizeHandle({ width, onResize }: ResizeHandleProps): React.JSX.Element {
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
+    e.preventDefault()
+    const startX = e.clientX
+    const startWidth = width
+    const target = e.currentTarget
+    target.setPointerCapture(e.pointerId)
+
+    const move = (ev: PointerEvent): void => onResize(clampWidth(startWidth + ev.clientX - startX))
+    const up = (): void => {
+      target.removeEventListener('pointermove', move)
+      target.removeEventListener('pointerup', up)
+      document.body.classList.remove('cursor-col-resize', 'select-none')
+    }
+    target.addEventListener('pointermove', move)
+    target.addEventListener('pointerup', up)
+    document.body.classList.add('cursor-col-resize', 'select-none')
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (e.key === 'ArrowLeft') onResize(clampWidth(width - 10))
+    if (e.key === 'ArrowRight') onResize(clampWidth(width + 10))
+  }
+
+  return (
+    <div
+      role="separator"
+      aria-label="Ancho del sidebar"
+      aria-orientation="vertical"
+      aria-valuenow={width}
+      aria-valuemin={SIDEBAR_MIN}
+      aria-valuemax={SIDEBAR_MAX}
+      tabIndex={0}
+      onPointerDown={handlePointerDown}
+      onKeyDown={handleKeyDown}
+      onDoubleClick={() => onResize(SIDEBAR_DEFAULT)}
+      className="absolute top-0 -right-0.75 z-20 h-full w-1.5 cursor-col-resize
+        hover:bg-focus/40 focus-visible:bg-focus/60 focus-visible:outline-none"
+    />
+  )
+}
 
 function notesIn(
   notes: Note[],
@@ -23,6 +92,10 @@ function notesIn(
   const active = notes.filter((n) => n.deletedAt === null)
   if (view === 'favorites') {
     return active.filter((n) => n.favorite)
+  }
+  const status = statusFromKey(view)
+  if (status) {
+    return active.filter((n) => n.status === status)
   }
   if (notebook) {
     const ids = subtreeIds(notebooks, notebook.id)
@@ -46,6 +119,10 @@ function titleOf(view: string, notebook?: Notebook, tag?: Tag): string {
   if (view === 'trash') {
     return 'Papelera'
   }
+  const status = statusFromKey(view)
+  if (status) {
+    return statusLabels[status]
+  }
   return notebook?.name ?? tag?.name ?? 'Todas las notas'
 }
 
@@ -57,13 +134,65 @@ function App(): React.JSX.Element {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [failed, setFailed] = useState(false)
+  const [sidebarVisible, setSidebarVisible] = useState(true)
+  const [expanded, setExpanded] = useState(false)
+  const [history, setHistory] = useState<History>(() => startHistory({ view: 'all', noteId: null }))
+  const [sidebarWidth, setSidebarWidth] = useState(savedWidth)
+  const [sort, setSort] = useState<Sort>(() => {
+    try {
+      return parseSort(localStorage.getItem('noteSort'))
+    } catch {
+      return parseSort(null)
+    }
+  })
+
+  const changeSort = (field: SortField): void => {
+    const next = nextSort(sort, field)
+    setSort(next)
+    try {
+      localStorage.setItem('noteSort', JSON.stringify(next))
+    } catch {
+      // Sort just won't be remembered
+    }
+  }
+
+  const resizeSidebar = (width: number): void => {
+    setSidebarWidth(width)
+    try {
+      localStorage.setItem(SIDEBAR_KEY, String(width))
+    } catch {
+      // Width just won't be remembered
+    }
+  }
   const pending = useRef<{ id: string; changes: NoteChanges } | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const selectedNotebook = notebooks.find((nb) => nb.id === selected)
   const selectedTag = tags.find((t) => t.id === selected)
   const viewNotes = notesIn(notes, selected, notebooks, selectedNotebook, selectedTag)
-  const visibleNotes = searchNotes(viewNotes, query)
+  const visibleNotes = sortNotes(searchNotes(viewNotes, query), sort)
   const selectedNote = visibleNotes.find((n) => n.id === selectedId)
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (!(e.metaKey || e.ctrlKey)) {
+        return
+      }
+      if (e.key.toLowerCase() === 'n' && !e.shiftKey) {
+        e.preventDefault()
+        document.getElementById('new-note')?.click()
+      }
+      if (e.key === '/') {
+        e.preventDefault()
+        setSidebarVisible((visible) => !visible)
+      }
+      if (e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault()
+        setExpanded((value) => !value)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   useEffect(() => {
     const load = async (): Promise<void> => {
@@ -78,6 +207,7 @@ function App(): React.JSX.Element {
         setNotebooks(books)
         setTags(tagList)
         setSelectedId(list[0]?.id ?? null)
+        setHistory(startHistory({ view: 'all', noteId: list[0]?.id ?? null }))
       } catch {
         setFailed(true)
       }
@@ -135,6 +265,7 @@ function App(): React.JSX.Element {
     }
     setNotes((list) => [note, ...list])
     setSelectedId(note.id)
+    setHistory((h) => push(h, { view: selected, noteId: note.id }))
     setQuery('')
   }
 
@@ -143,13 +274,58 @@ function App(): React.JSX.Element {
     setQuery('')
     const notebook = notebooks.find((nb) => nb.id === key)
     const tag = tags.find((t) => t.id === key)
-    setSelectedId(notesIn(notes, key, notebooks, notebook, tag)[0]?.id ?? null)
+    const noteId = sortNotes(notesIn(notes, key, notebooks, notebook, tag), sort)[0]?.id ?? null
+    setSelectedId(noteId)
+    setHistory((h) => push(h, { view: key, noteId }))
   }
+
+  const handleOpenNote = (id: string): void => {
+    setSelectedId(id)
+    setHistory((h) => push(h, { view: selected, noteId: id }))
+  }
+
+  const noteExists = (id: string | null): boolean => id === null || notes.some((n) => n.id === id)
+
+  const navigate = (direction: 'back' | 'forward'): void => {
+    const result = (direction === 'back' ? back : forward)(history, noteExists)
+    if (!result) {
+      return
+    }
+    setHistory(result.history)
+    setSelected(result.entry.view)
+    setSelectedId(result.entry.noteId)
+    setQuery('')
+  }
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (!(e.metaKey || e.ctrlKey) || (e.key !== '[' && e.key !== ']')) {
+        return
+      }
+      e.preventDefault()
+      document.getElementById(e.key === '[' ? 'nav-back' : 'nav-forward')?.click()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  const canBack = back(history, noteExists) !== null
+  const canForward = forward(history, noteExists) !== null
 
   const handleCreateNotebook = async (name: string, parentId?: string): Promise<boolean> => {
     try {
       const notebook = await window.api.notebooks.create(name, parentId)
       setNotebooks((list) => [...list, notebook])
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const handleMoveNotebook = async (id: string, parentId: string | null): Promise<boolean> => {
+    try {
+      const moved = await window.api.notebooks.move(id, parentId)
+      setNotebooks((list) => list.map((nb) => (nb.id === id ? moved : nb)))
       return true
     } catch {
       return false
@@ -208,8 +384,46 @@ function App(): React.JSX.Element {
     }
   }
 
-  const applyFlags = ({ id, favorite, deletedAt, updatedAt }: Note): void => {
-    setNotes((list) => withSaved(list, id, { favorite, deletedAt, updatedAt }))
+  const handleDuplicate = async (): Promise<void> => {
+    if (!selectedNote) {
+      return
+    }
+    await save()
+    const source = selectedNote
+    try {
+      let copy = await window.api.notes.create(source.notebookId)
+      copy = await window.api.notes.update(copy.id, {
+        title: `${source.title || 'Sin título'} (copia)`,
+        body: source.body
+      })
+      for (const tag of source.tags) {
+        copy = await window.api.notes.tag(copy.id, tag.id)
+      }
+      if (source.status !== 'none') {
+        copy = await window.api.notes.status(copy.id, source.status)
+      }
+      setNotes((list) => [copy, ...list])
+      setSelectedId(copy.id)
+      setHistory((h) => push(h, { view: selected, noteId: copy.id }))
+    } catch {
+      // Si falla, la lista queda como estaba.
+    }
+  }
+
+  const applyFlags = ({ id, favorite, status, deletedAt, updatedAt }: Note): void => {
+    setNotes((list) => withSaved(list, id, { favorite, status, deletedAt, updatedAt }))
+  }
+
+  const handleSetStatus = async (status: NoteStatus): Promise<void> => {
+    if (!selectedNote) {
+      return
+    }
+
+    try {
+      applyFlags(await window.api.notes.status(selectedNote.id, status))
+    } catch {
+      // Si falla, la nota queda como estaba en pantalla.
+    }
   }
 
   const handleToggleFavorite = async (): Promise<void> => {
@@ -260,32 +474,48 @@ function App(): React.JSX.Element {
 
   return (
     <div className="flex h-full">
-      <aside className="w-58 shrink-0 border-r border-border bg-surface p-3">
-        <Sidebar
-          notebooks={notebooks}
-          tags={tags}
-          counts={withSubtreeCounts(countNotes(notes), notebooks)}
-          selected={selected}
-          onSelect={handleSelect}
-          onCreateNotebook={handleCreateNotebook}
-          onCreateTag={handleCreateTag}
-        />
-      </aside>
+      {sidebarVisible && !expanded && (
+        <aside
+          style={{ width: sidebarWidth }}
+          className="relative flex shrink-0 flex-col border-r border-border bg-surface"
+        >
+          <ResizeHandle width={sidebarWidth} onResize={resizeSidebar} />
+          <div className="drag h-list-header shrink-0" />
+          <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+            <Sidebar
+              notebooks={notebooks}
+              tags={tags}
+              counts={withSubtreeCounts(countNotes(notes), notebooks)}
+              selected={selected}
+              onSelect={handleSelect}
+              onCreateNotebook={handleCreateNotebook}
+              onMoveNotebook={handleMoveNotebook}
+              onCreateTag={handleCreateTag}
+            />
+          </div>
+        </aside>
+      )}
 
-      <section className="w-75 shrink-0 border-r border-border">
-        <NoteList
-          title={titleOf(selected, selectedNotebook, selectedTag)}
-          notes={visibleNotes}
-          selectedId={selectedId}
-          query={query}
-          onSearch={setQuery}
-          onSelect={setSelectedId}
-          onCreate={handleCreate}
-          onEmptyTrash={selected === 'trash' ? handleEmptyTrash : undefined}
-        />
-      </section>
+      {!expanded && (
+        <section className="w-75 shrink-0 border-r border-border">
+          <NoteList
+            title={titleOf(selected, selectedNotebook, selectedTag)}
+            notes={visibleNotes}
+            selectedId={selectedId}
+            query={query}
+            onSearch={setQuery}
+            onSelect={handleOpenNote}
+            onCreate={handleCreate}
+            sort={sort}
+            onSort={changeSort}
+            sidebarVisible={sidebarVisible}
+            onToggleSidebar={() => setSidebarVisible((visible) => !visible)}
+            onEmptyTrash={selected === 'trash' ? handleEmptyTrash : undefined}
+          />
+        </section>
+      )}
 
-      <main className="min-w-0 flex-1">
+      <main className="min-w-0 flex-1 overflow-hidden">
         {failed ? (
           <div className="flex h-full items-center justify-center text-faint">
             No se pudieron cargar las notas
@@ -302,6 +532,14 @@ function App(): React.JSX.Element {
             onToggleFavorite={handleToggleFavorite}
             onTrash={handleTrash}
             onRestore={handleRestore}
+            onDuplicate={handleDuplicate}
+            onSetStatus={handleSetStatus}
+            expanded={expanded}
+            onToggleExpand={() => setExpanded((value) => !value)}
+            canBack={canBack}
+            canForward={canForward}
+            onBack={() => navigate('back')}
+            onForward={() => navigate('forward')}
           />
         )}
       </main>

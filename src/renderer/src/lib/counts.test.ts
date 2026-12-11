@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Note } from '../../../shared/types'
 import { countNotes } from './counts'
 
-type Options = { favorite?: boolean; deleted?: boolean }
+type Options = { favorite?: boolean; deleted?: boolean; status?: Note['status'] }
 
 function note(id: string, notebookId: string, tagIds: string[], options: Options = {}): Note {
   return {
@@ -13,6 +13,7 @@ function note(id: string, notebookId: string, tagIds: string[], options: Options
     notebook: notebookId,
     tags: tagIds.map((tagId) => ({ id: tagId, name: tagId })),
     favorite: options.favorite ?? false,
+    status: options.status ?? 'none',
     deletedAt: options.deleted ? 1 : null,
     createdAt: 0,
     updatedAt: 0
@@ -44,5 +45,19 @@ describe('countNotes', () => {
     const expected = { all: 1, favorites: 1, trash: 2, nb1: 1, t1: 1 }
 
     expect(countNotes(notes)).toEqual(expected)
+  })
+
+  it('cuenta las notas por estado, sin contar las que no tienen ni las borradas', () => {
+    const counts = countNotes([
+      note('a', 'nb1', [], { status: 'active' }),
+      note('b', 'nb1', [], { status: 'active' }),
+      note('c', 'nb1', [], { status: 'completed' }),
+      note('d', 'nb1', []),
+      note('e', 'nb1', [], { status: 'dropped', deleted: true })
+    ])
+    expect(counts['status:active']).toBe(2)
+    expect(counts['status:completed']).toBe(1)
+    expect(counts['status:none']).toBeUndefined()
+    expect(counts['status:dropped']).toBeUndefined()
   })
 })

@@ -10,13 +10,19 @@ const api: Api = {
     move: (id, notebookId) => ipcRenderer.invoke('notes:move', id, notebookId),
     tag: (id, tagId) => ipcRenderer.invoke('notes:tag', id, tagId),
     untag: (id, tagId) => ipcRenderer.invoke('notes:untag', id, tagId),
+    exportMarkdown: (title, body) => ipcRenderer.invoke('notes:exportMarkdown', title, body),
     favorite: (id, favorite) => ipcRenderer.invoke('notes:favorite', id, favorite),
+    status: (id, status) => ipcRenderer.invoke('notes:status', id, status),
     trash: (id) => ipcRenderer.invoke('notes:trash', id),
     restore: (id) => ipcRenderer.invoke('notes:restore', id)
   },
+  clipboard: {
+    writeText: (text) => ipcRenderer.invoke('clipboard:writeText', text)
+  },
   notebooks: {
     list: () => ipcRenderer.invoke('notebooks:list'),
-    create: (name, parentId) => ipcRenderer.invoke('notebooks:create', name, parentId)
+    create: (name, parentId) => ipcRenderer.invoke('notebooks:create', name, parentId),
+    move: (id, parentId) => ipcRenderer.invoke('notebooks:move', id, parentId)
   },
   tags: {
     list: () => ipcRenderer.invoke('tags:list'),

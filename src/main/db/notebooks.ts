@@ -16,6 +16,18 @@ const byIdSql = `
   SELECT id FROM notebooks WHERE id = ?
 `
 
+const rowByIdSql = `
+  SELECT id, name, parent_id FROM notebooks WHERE id = ?
+`
+
+const parentOfSql = `
+  SELECT parent_id FROM notebooks WHERE id = ?
+`
+
+const moveSql = `
+  UPDATE notebooks SET parent_id = ?, updated_at = ? WHERE id = ?
+`
+
 const insertSql = `
   INSERT INTO notebooks (id, name, parent_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
 `
@@ -49,4 +61,36 @@ export function createNotebook(
   db.prepare(insertSql).run(id, clean, parent, now, now)
 
   return { id, name: clean, parentId: parent }
+}
+
+export function moveNotebook(
+  db: Database.Database,
+  id: string,
+  parentId: string | null,
+  now = Date.now()
+): Notebook {
+  const row = db.prepare(rowByIdSql).get(id) as NotebookRow | undefined
+  if (!row) {
+    throw new Error('Notebook no encontrado')
+  }
+
+  if (parentId !== null) {
+    if (!db.prepare(byIdSql).get(parentId)) {
+      throw new Error('Notebook padre no encontrado')
+    }
+
+    // Walk up from the new parent: finding the notebook itself means a cycle
+    let current: string | null = parentId
+    while (current) {
+      if (current === id) {
+        throw new Error('No se puede mover un notebook dentro de sí mismo')
+      }
+      const parent = db.prepare(parentOfSql).get(current) as { parent_id: string | null }
+      current = parent?.parent_id ?? null
+    }
+  }
+
+  db.prepare(moveSql).run(parentId, now, id)
+
+  return { id: row.id, name: row.name, parentId }
 }

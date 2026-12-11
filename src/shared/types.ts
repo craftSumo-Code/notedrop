@@ -1,5 +1,8 @@
 export type Tag = { id: string; name: string }
 
+export const noteStatuses = ['none', 'active', 'onHold', 'completed', 'dropped'] as const
+export type NoteStatus = (typeof noteStatuses)[number]
+
 export type Note = {
   id: string
   title: string
@@ -8,6 +11,7 @@ export type Note = {
   notebook: string
   tags: Tag[]
   favorite: boolean
+  status: NoteStatus
   deletedAt: number | null
   createdAt: number
   updatedAt: number
@@ -26,12 +30,18 @@ export type Api = {
     tag: (id: string, tagId: string) => Promise<Note>
     untag: (id: string, tagId: string) => Promise<Note>
     favorite: (id: string, favorite: boolean) => Promise<Note>
+    status: (id: string, status: NoteStatus) => Promise<Note>
     trash: (id: string) => Promise<Note>
     restore: (id: string) => Promise<Note>
+    exportMarkdown: (title: string, body: string) => Promise<boolean>
+  }
+  clipboard: {
+    writeText: (text: string) => Promise<void>
   }
   notebooks: {
     list: () => Promise<Notebook[]>
     create: (name: string, parentId?: string) => Promise<Notebook>
+    move: (id: string, parentId: string | null) => Promise<Notebook>
   }
   tags: {
     list: () => Promise<Tag[]>

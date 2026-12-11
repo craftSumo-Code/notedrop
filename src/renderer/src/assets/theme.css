@@ -37,4 +37,50 @@
 
   /* Foco (navegación con teclado) */
   --color-focus: #3d99db;
+
+  /* Font sizes (text-2xs, text-13 are custom; xs..xl override defaults) */
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-13: 13px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+  --text-xl: 20px;
+
+  /* Radius */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --radius-2xl: 12px;
+
+  /* Panel widths */
+  --spacing-sidebar: 280px;
+  --spacing-sidebar-min: 200px;
+  --spacing-sidebar-max: 400px;
+  --spacing-list: 300px;
+  --spacing-prefs-nav: 162px;
+
+  /* Heights */
+  --spacing-row: 30px;
+  --spacing-prefs-row: 38px;
+  --spacing-input: 29px;
+  --spacing-chip: 20px;
+  --spacing-button: 32px;
+  --spacing-group-header: 32px;
+  --spacing-list-header: 38px;
+  --spacing-list-header-compact: 44px;
+  --spacing-toolbar: 40px;
+  --spacing-footer: 42px;
+  --spacing-menu-item: 24px;
+  --spacing-command-item: 23px;
+
+  /* Note list item (use as min-height) */
+  --spacing-note-basic: 69px;
+  --spacing-note-time: 85px;
+  --spacing-note-full: 104px;
+
+  /* Menus */
+  --spacing-menu: 246px;
+  --spacing-command-menu: 326px;
 }
