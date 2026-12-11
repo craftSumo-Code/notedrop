@@ -72,7 +72,7 @@ function ResizeHandle({ width, onResize }: ResizeHandleProps): React.JSX.Element
       onPointerDown={handlePointerDown}
       onKeyDown={handleKeyDown}
       onDoubleClick={() => onResize(SIDEBAR_DEFAULT)}
-      className="absolute top-0 -right-[7px] z-20 h-full w-1.5 cursor-col-resize
+      className="absolute top-0 -right-0.75 z-20 h-full w-1.5 cursor-col-resize
         hover:bg-focus/40 focus-visible:bg-focus/60 focus-visible:outline-none"
     />
   )
@@ -494,7 +494,7 @@ function App(): React.JSX.Element {
         >
           <ResizeHandle width={sidebarWidth} onResize={resizeSidebar} />
           <div className="drag h-list-header shrink-0" />
-          <div className="scroll-thin min-h-0 flex-1 overflow-y-auto pb-3">
+          <div className="scroll-thin mr-1 min-h-0 flex-1 overflow-y-auto pb-3">
             <Sidebar
               notebooks={notebooks}
               tags={tags}
