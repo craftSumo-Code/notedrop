@@ -32,7 +32,7 @@ test('con muchas etiquetas el sidebar usa una barra fina y las etiquetas se pued
 
     // When: el sidebar desborda
     const scroller = page.locator('aside div.min-h-0')
-    const size = await scroller.evaluate((el) => ({
+    const size = await scroller.evaluate((el: HTMLElement) => ({
       overflows: el.scrollHeight > el.clientHeight,
       scrollbar: el.offsetWidth - el.clientWidth
     }))
@@ -70,7 +70,9 @@ test('las secciones usan el mismo caret que los notebooks', async () => {
     const nav = page.getByRole('navigation').first()
     const button = (name: string): Locator => nav.getByRole('button', { name, exact: true })
     const svg = (name: string): Promise<string> =>
-      button(name).locator('svg').evaluate((el) => el.outerHTML)
+      button(name)
+        .locator('svg')
+        .evaluate((el) => el.outerHTML)
 
     // Given: un notebook con hijo, para que tenga caret
     await button('Trabajo').hover()

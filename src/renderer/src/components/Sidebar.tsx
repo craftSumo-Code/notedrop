@@ -3,7 +3,6 @@ import {
   BookOpenIcon,
   CaretDownIcon,
   CaretRightIcon,
-  CaretUpIcon,
   FileTextIcon,
   PlusCircleIcon,
   StarIcon,
@@ -73,6 +72,12 @@ function Item({
   )
 }
 
+/** Expand/collapse caret shared by notebooks and sidebar sections. */
+function DisclosureCaret({ open }: { open: boolean }): React.JSX.Element {
+  const Caret = open ? CaretDownIcon : CaretRightIcon
+  return <Caret size={10} weight="bold" />
+}
+
 type SectionProps = {
   title: string
   addTitle?: string
@@ -82,7 +87,6 @@ type SectionProps = {
 }
 
 function Section({ title, addTitle, onAdd, open, onToggle }: SectionProps): React.JSX.Element {
-  const Caret = open ? CaretUpIcon : CaretDownIcon
   return (
     <div className="flex h-row items-center pr-4 pl-[17px] text-13 text-faint">
       <span className="flex-1">{title}</span>
@@ -102,9 +106,10 @@ function Section({ title, addTitle, onAdd, open, onToggle }: SectionProps): Reac
           aria-label={`${open ? 'Ocultar' : 'Mostrar'} ${title}`}
           aria-expanded={open}
           onClick={onToggle}
-          className="rounded hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
+          className="flex size-4 items-center justify-center rounded hover:text-fg
+            focus-visible:outline-2 focus-visible:outline-focus"
         >
-          <Caret size={14} />
+          <DisclosureCaret open={!!open} />
         </button>
       )}
     </div>
@@ -163,7 +168,6 @@ function NotebookNode(props: NotebookNodeProps): React.JSX.Element {
   const { notebook, notebooks, depth, counts, selected, open } = props
   const children = childrenOf(notebooks, notebook.id)
   const isOpen = open.has(notebook.id)
-  const Caret = isOpen ? CaretDownIcon : CaretRightIcon
 
   return (
     <>
@@ -184,7 +188,7 @@ function NotebookNode(props: NotebookNodeProps): React.JSX.Element {
             className="absolute z-10 flex size-4 items-center justify-center rounded text-faint
               hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
           >
-            <Caret size={10} weight="bold" />
+            <DisclosureCaret open={isOpen} />
           </button>
         )}
         <div className="min-w-0 flex-1">
@@ -296,6 +300,7 @@ export default function Sidebar({
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [root, setRoot] = useState<string | null>(null)
   const [statusOpen, setStatusOpen] = useState(true)
+  const [tagsOpen, setTagsOpen] = useState(true)
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
   const [moving, setMoving] = useState<string | null>(null)
   const path = pathTo(notebooks, root)
@@ -411,6 +416,8 @@ export default function Sidebar({
         title="Etiquetas"
         addTitle="Nueva etiqueta"
         onAdd={() => setAdding({ kind: 'tag' })}
+        open={tagsOpen}
+        onToggle={() => setTagsOpen((v) => !v)}
       />
       {adding?.kind === 'tag' && (
         <NameInput
@@ -419,16 +426,17 @@ export default function Sidebar({
           onClose={() => setAdding(null)}
         />
       )}
-      {tags.map((t, i) => (
-        <Item
-          key={t.id}
-          dot={tagColors[i % tagColors.length]}
-          label={t.name}
-          count={counts[t.id] ?? 0}
-          selected={selected === t.id}
-          onClick={() => onSelect(t.id)}
-        />
-      ))}
+      {tagsOpen &&
+        tags.map((t, i) => (
+          <Item
+            key={t.id}
+            dot={tagColors[i % tagColors.length]}
+            label={t.name}
+            count={counts[t.id] ?? 0}
+            selected={selected === t.id}
+            onClick={() => onSelect(t.id)}
+          />
+        ))}
 
       {!current && (
         <>
