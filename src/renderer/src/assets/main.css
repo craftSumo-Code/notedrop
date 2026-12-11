@@ -20,6 +20,26 @@ body {
   -webkit-app-region: no-drag;
 }
 
+/* Thin theme-colored scrollbar, thumb shown only on hover */
+@utility scroll-thin {
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    border-radius: 3px;
+    background: transparent;
+  }
+  &:hover::-webkit-scrollbar-thumb {
+    background: var(--color-border);
+  }
+  &::-webkit-scrollbar-thumb:hover {
+    background: var(--color-faint);
+  }
+}
+
 .drag :is(button, input, select, textarea, a) {
   -webkit-app-region: no-drag;
 }

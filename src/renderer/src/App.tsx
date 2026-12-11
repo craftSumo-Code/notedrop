@@ -494,7 +494,7 @@ function App(): React.JSX.Element {
         >
           <ResizeHandle width={sidebarWidth} onResize={resizeSidebar} />
           <div className="drag h-list-header shrink-0" />
-          <div className="min-h-0 flex-1 overflow-y-auto pb-3">
+          <div className="scroll-thin min-h-0 flex-1 overflow-y-auto pb-3">
             <Sidebar
               notebooks={notebooks}
               tags={tags}
