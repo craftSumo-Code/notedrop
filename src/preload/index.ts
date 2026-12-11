@@ -16,7 +16,7 @@ const api: Api = {
   },
   notebooks: {
     list: () => ipcRenderer.invoke('notebooks:list'),
-    create: (name) => ipcRenderer.invoke('notebooks:create', name)
+    create: (name, parentId) => ipcRenderer.invoke('notebooks:create', name, parentId)
   },
   tags: {
     list: () => ipcRenderer.invoke('tags:list'),

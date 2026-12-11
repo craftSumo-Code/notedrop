@@ -4,6 +4,13 @@ import Database from 'better-sqlite3'
 import { schema } from './schema'
 import { seedIfEmpty } from './seed'
 
+function migrate(db: Database.Database): void {
+  const columns = db.prepare('PRAGMA table_info(notebooks)').all() as { name: string }[]
+  if (!columns.some((c) => c.name === 'parent_id')) {
+    db.exec('ALTER TABLE notebooks ADD COLUMN parent_id TEXT REFERENCES notebooks(id)')
+  }
+}
+
 export function openDatabase(path: string, now = Date.now()): Database.Database {
   if (path !== ':memory:') {
     mkdirSync(dirname(path), { recursive: true })
@@ -12,6 +19,7 @@ export function openDatabase(path: string, now = Date.now()): Database.Database 
   const db = new Database(path)
   db.pragma('foreign_keys = ON')
   db.exec(schema)
+  migrate(db)
   seedIfEmpty(db, now)
   return db
 }

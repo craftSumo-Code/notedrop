@@ -1,7 +1,16 @@
 import { useState } from 'react'
-import { DropIcon, StarIcon, NotebookIcon, TrashIcon, PlusIcon } from '@phosphor-icons/react'
+import {
+  CaretDownIcon,
+  CaretRightIcon,
+  DropIcon,
+  StarIcon,
+  NotebookIcon,
+  TrashIcon,
+  PlusIcon
+} from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import type { Notebook, Tag } from '../../../shared/types'
+import { childrenOf } from '../lib/notebooks'
 
 const tagColors = ['bg-accent-500', 'bg-red', 'bg-yellow', 'bg-green']
 
@@ -101,13 +110,91 @@ function NameInput({ label, onSubmit, onClose }: NameInputProps): React.JSX.Elem
   )
 }
 
+type Adding = { kind: 'notebook'; parentId: string | null } | { kind: 'tag' } | null
+
+type NotebookNodeProps = {
+  notebook: Notebook
+  notebooks: Notebook[]
+  depth: number
+  counts: Record<string, number>
+  selected: string
+  open: Set<string>
+  adding: Adding
+  onToggle: (id: string) => void
+  onSelect: (key: string) => void
+  onAddChild: (id: string) => void
+  onCreate: (name: string, parentId: string) => Promise<boolean>
+  onCloseAdding: () => void
+}
+
+function NotebookNode(props: NotebookNodeProps): React.JSX.Element {
+  const { notebook, notebooks, depth, counts, selected, open, adding } = props
+  const children = childrenOf(notebooks, notebook.id)
+  const isOpen = open.has(notebook.id)
+  const addingHere = adding?.kind === 'notebook' && adding.parentId === notebook.id
+  const Caret = isOpen ? CaretDownIcon : CaretRightIcon
+
+  return (
+    <>
+      <div className="group flex items-center" style={{ paddingLeft: depth * 12 }}>
+        {children.length > 0 ? (
+          <button
+            type="button"
+            aria-label={`${isOpen ? 'Cerrar' : 'Abrir'} ${notebook.name}`}
+            aria-expanded={isOpen}
+            onClick={() => props.onToggle(notebook.id)}
+            className="flex size-4 shrink-0 items-center justify-center rounded text-faint
+              hover:text-fg focus-visible:outline-2 focus-visible:outline-focus"
+          >
+            <Caret size={10} weight="bold" />
+          </button>
+        ) : (
+          <span className="size-4 shrink-0" />
+        )}
+        <div className="min-w-0 flex-1">
+          <Item
+            icon={NotebookIcon}
+            label={notebook.name}
+            count={counts[notebook.id] ?? 0}
+            selected={selected === notebook.id}
+            onClick={() => props.onSelect(notebook.id)}
+          />
+        </div>
+        <button
+          type="button"
+          title={`Crear notebook en ${notebook.name}`}
+          onClick={() => props.onAddChild(notebook.id)}
+          className="flex size-4 shrink-0 items-center justify-center rounded text-faint opacity-0
+            group-hover:opacity-100 hover:text-fg focus-visible:opacity-100
+            focus-visible:outline-2 focus-visible:outline-focus"
+        >
+          <PlusIcon size={10} />
+        </button>
+      </div>
+      {isOpen &&
+        children.map((child) => (
+          <NotebookNode key={child.id} {...props} notebook={child} depth={depth + 1} />
+        ))}
+      {addingHere && (
+        <div style={{ paddingLeft: (depth + 1) * 12 + 16 }}>
+          <NameInput
+            label="Nombre del notebook"
+            onSubmit={(name) => props.onCreate(name, notebook.id)}
+            onClose={props.onCloseAdding}
+          />
+        </div>
+      )}
+    </>
+  )
+}
+
 type Props = {
   notebooks: Notebook[]
   tags: Tag[]
   counts: Record<string, number>
   selected: string
   onSelect: (key: string) => void
-  onCreateNotebook: (name: string) => Promise<boolean>
+  onCreateNotebook: (name: string, parentId?: string) => Promise<boolean>
   onCreateTag: (name: string) => Promise<boolean>
 }
 
@@ -120,7 +207,28 @@ export default function Sidebar({
   onCreateNotebook,
   onCreateTag
 }: Props): React.JSX.Element {
-  const [adding, setAdding] = useState<'notebook' | 'tag' | null>(null)
+  const [adding, setAdding] = useState<Adding>(null)
+  const [open, setOpen] = useState<Set<string>>(new Set())
+
+  const setOpenFor = (id: string, value: boolean): void => {
+    setOpen((current) => {
+      const next = new Set(current)
+      if (value) {
+        next.add(id)
+      } else {
+        next.delete(id)
+      }
+      return next
+    })
+  }
+
+  const handleCreateChild = async (name: string, parentId: string): Promise<boolean> => {
+    const created = await onCreateNotebook(name, parentId)
+    if (created) {
+      setOpenFor(parentId, true)
+    }
+    return created
+  }
 
   return (
     <nav className="flex flex-col gap-0.5">
@@ -139,22 +247,33 @@ export default function Sidebar({
         onClick={() => onSelect('favorites')}
       />
 
-      <Section title="NOTEBOOKS" addTitle="Nuevo notebook" onAdd={() => setAdding('notebook')} />
-      {adding === 'notebook' && (
+      <Section
+        title="NOTEBOOKS"
+        addTitle="Nuevo notebook"
+        onAdd={() => setAdding({ kind: 'notebook', parentId: null })}
+      />
+      {adding?.kind === 'notebook' && adding.parentId === null && (
         <NameInput
           label="Nombre del notebook"
-          onSubmit={onCreateNotebook}
+          onSubmit={(name) => onCreateNotebook(name)}
           onClose={() => setAdding(null)}
         />
       )}
-      {notebooks.map((nb) => (
-        <Item
+      {childrenOf(notebooks, null).map((nb) => (
+        <NotebookNode
           key={nb.id}
-          icon={NotebookIcon}
-          label={nb.name}
-          count={counts[nb.id] ?? 0}
-          selected={selected === nb.id}
-          onClick={() => onSelect(nb.id)}
+          notebook={nb}
+          notebooks={notebooks}
+          depth={0}
+          counts={counts}
+          selected={selected}
+          open={open}
+          adding={adding}
+          onToggle={(id) => setOpenFor(id, !open.has(id))}
+          onSelect={onSelect}
+          onAddChild={(id) => setAdding({ kind: 'notebook', parentId: id })}
+          onCreate={handleCreateChild}
+          onCloseAdding={() => setAdding(null)}
         />
       ))}
 
@@ -167,8 +286,12 @@ export default function Sidebar({
         onClick={() => onSelect('trash')}
       />
 
-      <Section title="ETIQUETAS" addTitle="Nueva etiqueta" onAdd={() => setAdding('tag')} />
-      {adding === 'tag' && (
+      <Section
+        title="ETIQUETAS"
+        addTitle="Nueva etiqueta"
+        onAdd={() => setAdding({ kind: 'tag' })}
+      />
+      {adding?.kind === 'tag' && (
         <NameInput
           label="Nombre de la etiqueta"
           onSubmit={onCreateTag}

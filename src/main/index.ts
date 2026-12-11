@@ -78,7 +78,9 @@ app.whenReady().then(() => {
     moveNote(db, id, notebookId)
   )
   ipcMain.handle('notebooks:list', () => listNotebooks(db))
-  ipcMain.handle('notebooks:create', (_event, name: string) => createNotebook(db, name))
+  ipcMain.handle('notebooks:create', (_event, name: string, parentId?: string) =>
+    createNotebook(db, name, Date.now(), parentId)
+  )
   ipcMain.handle('notes:tag', (_event, id: string, tagId: string) => tagNote(db, id, tagId))
   ipcMain.handle('notes:untag', (_event, id: string, tagId: string) => untagNote(db, id, tagId))
   ipcMain.handle('tags:list', () => listTags(db))

@@ -1,5 +1,8 @@
+import { mkdtempSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type Database from 'better-sqlite3'
+import Database from 'better-sqlite3'
 import { openDatabase } from './index'
 import {
   createNote,
@@ -175,7 +178,25 @@ describe('base de datos', () => {
     expect(typeof notebook.id).toBe('string')
     expect(notebook.id).not.toBe('')
     expect(notebooks).toHaveLength(5)
-    expect(notebooks[notebooks.length - 1]).toEqual({ id: notebook.id, name: 'Recetas' })
+    expect(notebooks[notebooks.length - 1]).toEqual({
+      id: notebook.id,
+      name: 'Recetas',
+      parentId: null
+    })
+  })
+
+  it('crea un notebook dentro de otro', () => {
+    const trabajo = notebookId(db, 'Trabajo')
+    const child = createNotebook(db, 'Clientes', NOW + 1_000, trabajo)
+
+    expect(child.parentId).toBe(trabajo)
+    expect(listNotebooks(db).find((nb) => nb.id === child.id)?.parentId).toBe(trabajo)
+    expect(listNotebooks(db).find((nb) => nb.id === trabajo)?.parentId).toBeNull()
+  })
+
+  it('no crea un notebook dentro de uno que no existe', () => {
+    expect(() => createNotebook(db, 'Clientes', NOW, 'x')).toThrow(/Notebook padre no encontrado/)
+    expect(listNotebooks(db)).toHaveLength(4)
   })
 
   it('no crea un notebook sin nombre', () => {
@@ -452,5 +473,37 @@ describe('base de datos', () => {
   it('vaciar la papelera no borra las demás notas', () => {
     expect(emptyTrash(db)).toBe(0)
     expect(listNotes(db)).toHaveLength(4)
+  })
+})
+
+describe('migración de notebooks', () => {
+  it('agrega parent_id a una base creada antes de los notebooks anidados', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'notedrop-'))
+    const path = join(dir, 'old.db')
+    try {
+      const old = new Database(path)
+      old.exec(`
+        CREATE TABLE notebooks (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL UNIQUE,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        INSERT INTO notebooks (id, name, created_at, updated_at) VALUES ('nb1', 'Viejo', 1, 1);
+      `)
+      old.close()
+
+      const db = openDatabase(path, NOW)
+      const child = createNotebook(db, 'Hijo', NOW, 'nb1')
+      const notebooks = listNotebooks(db)
+      db.close()
+
+      expect(notebooks).toEqual([
+        { id: 'nb1', name: 'Viejo', parentId: null },
+        { id: child.id, name: 'Hijo', parentId: 'nb1' }
+      ])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
