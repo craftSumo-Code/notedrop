@@ -1,10 +1,24 @@
 import { useState } from 'react'
-import { MagnifyingGlassIcon, NotePencilIcon, TrashIcon } from '@phosphor-icons/react'
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  BookIcon,
+  CheckIcon,
+  FunnelIcon,
+  NotePencilIcon,
+  SidebarSimpleIcon,
+  TrashIcon
+} from '@phosphor-icons/react'
 import type { Note } from '../../../shared/types'
 import { formatDate } from '../lib/formatDate'
+import Tooltip from './Tooltip'
+import { sortLabels } from '../lib/sort'
+import type { Sort, SortField } from '../lib/sort'
 
-const primaryBtn =
-  'rounded-md bg-btn p-1.5 text-white hover:bg-btn-hover active:bg-btn-active focus-visible:outline-2 focus-visible:outline-focus'
+const iconBtn =
+  'flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-row-hover hover:text-fg active:bg-row-active focus-visible:outline-2 focus-visible:outline-focus'
+
+const isMac = navigator.userAgent.includes('Mac')
 
 const textBtn = 'rounded px-1.5 py-0.5 text-muted hover:bg-row-hover hover:text-fg'
 
@@ -20,9 +34,15 @@ function EmptyTrash({ onConfirm }: EmptyTrashProps): React.JSX.Element {
 
   if (!confirming) {
     return (
-      <button className={primaryBtn} title="Vaciar papelera" onClick={() => setConfirming(true)}>
-        <TrashIcon />
-      </button>
+      <Tooltip label="Vaciar papelera" align="end">
+        <button
+          className={iconBtn}
+          aria-label="Vaciar papelera"
+          onClick={() => setConfirming(true)}
+        >
+          <TrashIcon size={20} />
+        </button>
+      </Tooltip>
     )
   }
 
@@ -39,6 +59,58 @@ function EmptyTrash({ onConfirm }: EmptyTrashProps): React.JSX.Element {
   )
 }
 
+type SortChipProps = { sort: Sort; onSort: (field: SortField) => void }
+
+function SortChip({ sort, onSort }: SortChipProps): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  const Arrow = sort.dir === 'asc' ? ArrowUpIcon : ArrowDownIcon
+  const dirLabel = sort.dir === 'asc' ? 'ascendente' : 'descendente'
+
+  return (
+    <div className="relative self-start">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Ordenar: ${sortLabels[sort.field]}, ${dirLabel}`}
+        onClick={() => setOpen((v) => !v)}
+        className="flex h-chip items-center gap-1 rounded-md border border-border px-2 text-2xs text-fg
+          hover:bg-row-hover focus-visible:outline-2 focus-visible:outline-focus"
+      >
+        {sortLabels[sort.field]}
+        <Arrow size={10} weight="bold" />
+      </button>
+      {open && (
+        <ul
+          role="menu"
+          className="absolute top-full left-0 z-20 mt-1 min-w-44 rounded-xl border border-border bg-surface p-1 shadow-lg"
+        >
+          {(Object.keys(sortLabels) as SortField[]).map((field) => (
+            <li key={field} role="none">
+              <button
+                role="menuitemradio"
+                aria-checked={sort.field === field}
+                onClick={() => {
+                  setOpen(false)
+                  onSort(field)
+                }}
+                className="flex h-menu-item w-full items-center gap-2 rounded-sm px-2 text-left text-13 text-fg hover:bg-row-hover"
+              >
+                <CheckIcon
+                  size={12}
+                  className={sort.field === field ? 'shrink-0' : 'invisible shrink-0'}
+                />
+                <span className="flex-1">{sortLabels[field]}</span>
+                {sort.field === field && <Arrow size={12} className="text-muted" />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 type Props = {
   title: string
   notes: Note[]
@@ -47,6 +119,10 @@ type Props = {
   onSearch: (query: string) => void
   onSelect: (id: string) => void
   onCreate: () => void
+  sort: Sort
+  onSort: (field: SortField) => void
+  sidebarVisible: boolean
+  onToggleSidebar: () => void
   onEmptyTrash?: () => void
 }
 
@@ -58,34 +134,59 @@ export default function NoteList({
   onSearch,
   onSelect,
   onCreate,
+  sort,
+  onSort,
+  sidebarVisible,
+  onToggleSidebar,
   onEmptyTrash
 }: Props): React.JSX.Element {
   return (
     <div className="flex h-full flex-col">
-      <header className="flex flex-col gap-2.5 border-b border-border px-4 pt-3.5 pb-3">
-        <div className="flex items-center">
-          <h2 className="flex-1 text-[15px] font-semibold">{title}</h2>
+      <header className="drag flex flex-col gap-2 px-3.5 pb-2">
+        <div
+          className={`flex items-center gap-2 ${
+            sidebarVisible ? 'h-list-header' : 'h-list-header-compact'
+          } ${!sidebarVisible && isMac ? 'pl-15' : ''}`}
+        >
+          <Tooltip
+            label={sidebarVisible ? 'Ocultar sidebar' : 'Mostrar sidebar'}
+            shortcut="Mod+/"
+            align="start"
+          >
+            <button
+              className={iconBtn}
+              aria-label="Alternar sidebar"
+              aria-pressed={sidebarVisible}
+              onClick={onToggleSidebar}
+            >
+              <SidebarSimpleIcon size={20} />
+            </button>
+          </Tooltip>
+          <h2 className="flex-1 truncate text-center text-base font-semibold">{title}</h2>
           {onEmptyTrash ? (
             <EmptyTrash onConfirm={onEmptyTrash} />
           ) : (
-            <button className={primaryBtn} title="Nueva nota" onClick={onCreate}>
-              <NotePencilIcon />
-            </button>
+            <Tooltip label="Nueva nota" shortcut="Mod+N" align="end">
+              <button id="new-note" className={iconBtn} aria-label="Nueva nota" onClick={onCreate}>
+                <NotePencilIcon size={20} />
+              </button>
+            </Tooltip>
           )}
         </div>
         <label
-          className="flex items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1.5 text-faint
+          className="flex h-input items-center gap-2 rounded-md border border-border bg-surface px-2.5 text-faint
           focus-within:border-focus"
         >
-          <MagnifyingGlassIcon size={14} />
+          <FunnelIcon size={16} className="shrink-0" />
           <input
             aria-label="Buscar notas"
-            placeholder="Buscar notas…"
+            placeholder="Filtrar"
             value={query}
             onChange={(e) => onSearch(e.target.value)}
-            className="w-full bg-transparent text-xs text-fg placeholder:text-faint outline-none"
+            className="w-full bg-transparent text-sm text-fg placeholder:text-faint outline-none"
           />
         </label>
+        <SortChip sort={sort} onSort={onSort} />
       </header>
 
       <ul className="flex-1 overflow-y-auto">
@@ -94,16 +195,19 @@ export default function NoteList({
             <button
               onClick={() => onSelect(note.id)}
               data-selected={note.id === selectedId}
-              className="flex w-full flex-col gap-1.5 border-b border-border px-4 py-3.5 text-left
+              className="flex min-h-note-basic w-full flex-col justify-center gap-1 border-b border-border px-4 py-3 text-left
                 hover:bg-row-hover active:bg-row-active data-[selected=true]:bg-row-selected
                 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
             >
-              <span className="truncate text-sm font-semibold">{note.title || 'Sin título'}</span>
-              <span className="line-clamp-2 text-xs leading-[18px] text-muted">{note.body}</span>
-              <span className="flex gap-1.5 text-[11px]">
-                <span className="text-accent-300">{note.notebook}</span>
-                <span className="text-faint">· {formatDate(note.updatedAt)}</span>
-              </span>
+              <span className="truncate text-sm font-bold">{note.title || 'Sin título'}</span>
+              {note.notebook && (
+                <span className="-order-1 flex items-center gap-1 truncate text-xs text-muted">
+                  <BookIcon size={12} className="shrink-0" />
+                  {note.notebook}
+                </span>
+              )}
+              <span className="text-xs text-accent-300">{formatDate(note.updatedAt)}</span>
+              <span className="truncate text-sm text-muted">{note.body}</span>
             </button>
           </li>
         ))}

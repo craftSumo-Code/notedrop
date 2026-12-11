@@ -16,6 +16,9 @@ export function countNotes(notes: Note[]): Record<string, number> {
     if (note.favorite) {
       add(counts, 'favorites')
     }
+    if (note.status !== 'none') {
+      add(counts, `status:${note.status}`)
+    }
     add(counts, note.notebookId)
     for (const tag of note.tags) {
       add(counts, tag.id)

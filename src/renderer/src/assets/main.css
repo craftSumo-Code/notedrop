@@ -8,7 +8,20 @@ body,
 }
 
 body {
-  @apply bg-bg text-fg antialiased;
+  @apply overflow-hidden bg-bg text-fg antialiased;
+}
+
+/* Window dragging (frameless title bar on macOS) */
+@utility drag {
+  -webkit-app-region: drag;
+}
+
+@utility no-drag {
+  -webkit-app-region: no-drag;
+}
+
+.drag :is(button, input, select, textarea, a) {
+  -webkit-app-region: no-drag;
 }
 
 .markdown {
@@ -24,7 +37,7 @@ body {
 }
 
 .markdown h3 {
-  @apply mt-4 mb-2 text-base font-bold;
+  @apply mt-4 mb-2 text-lg font-bold;
 }
 
 .markdown p,

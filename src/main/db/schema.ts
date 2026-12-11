@@ -12,6 +12,8 @@ CREATE TABLE IF NOT EXISTS notes (
   title TEXT NOT NULL DEFAULT '',
   body TEXT NOT NULL DEFAULT '',
   favorite INTEGER NOT NULL DEFAULT 0 CHECK (favorite IN (0, 1)),
+  status TEXT NOT NULL DEFAULT 'none'
+    CHECK (status IN ('none', 'active', 'onHold', 'completed', 'dropped')),
   deleted_at INTEGER,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL

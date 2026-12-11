@@ -33,7 +33,7 @@ function locators(page: Page): Locators {
     heading: preview.getByRole('heading', { level: 1 }),
     title: page.getByRole('textbox', { name: 'Título', exact: true }),
     body: page.getByRole('textbox', { name: 'Texto de la nota', exact: true }),
-    newNote: page.getByTitle('Nueva nota', { exact: true })
+    newNote: page.getByRole('button', { name: 'Nueva nota', exact: true })
   }
 }
 

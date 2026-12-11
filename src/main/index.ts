@@ -1,5 +1,6 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
-import { join } from 'path'
+import { app, shell, BrowserWindow, clipboard, dialog, ipcMain } from 'electron'
+import { writeFile } from 'fs/promises'
+import { dirname, join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { openDatabase } from './db'
@@ -11,12 +12,18 @@ import {
   moveNote,
   restoreNote,
   setFavorite,
+  setStatus,
   trashNote,
   updateNote
 } from './db/notes'
 import { createNotebook, listNotebooks } from './db/notebooks'
 import { createTag, listTags, tagNote, untagNote } from './db/tags'
-import type { NoteChanges } from '../shared/types'
+import type { NoteChanges, NoteStatus } from '../shared/types'
+
+// Tests pass their own database; keep their window state (localStorage) next to it
+if (process.env['NOTEDROP_DB']) {
+  app.setPath('userData', join(dirname(process.env['NOTEDROP_DB']), 'user-data'))
+}
 
 function createWindow(): void {
   // Create the browser window.
@@ -26,6 +33,9 @@ function createWindow(): void {
     height: 800,
     show: false,
     autoHideMenuBar: true,
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 12 } }
+      : {}),
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -68,6 +78,23 @@ app.whenReady().then(() => {
   const dbPath = process.env['NOTEDROP_DB'] || join(app.getPath('userData'), 'notedrop.db')
   const db = openDatabase(dbPath)
   ipcMain.handle('notes:list', () => listNotes(db))
+  ipcMain.handle('clipboard:writeText', (_event, text: string) => clipboard.writeText(text))
+  ipcMain.handle('notes:exportMarkdown', async (event, title: string, body: string) => {
+    const name = (title.trim() || 'Sin título').replace(/[\\/:*?"<>|]/g, '-')
+    const window = BrowserWindow.fromWebContents(event.sender)
+    const options = {
+      defaultPath: join(app.getPath('documents'), `${name}.md`),
+      filters: [{ name: 'Markdown', extensions: ['md'] }]
+    }
+    const result = window
+      ? await dialog.showSaveDialog(window, options)
+      : await dialog.showSaveDialog(options)
+    if (result.canceled || !result.filePath) {
+      return false
+    }
+    await writeFile(result.filePath, body, 'utf8')
+    return true
+  })
   ipcMain.handle('notes:create', (_event, notebookId?: string) =>
     createNote(db, Date.now(), notebookId)
   )
@@ -87,6 +114,9 @@ app.whenReady().then(() => {
   ipcMain.handle('tags:create', (_event, name: string) => createTag(db, name))
   ipcMain.handle('notes:favorite', (_event, id: string, favorite: boolean) =>
     setFavorite(db, id, favorite)
+  )
+  ipcMain.handle('notes:status', (_event, id: string, status: NoteStatus) =>
+    setStatus(db, id, status)
   )
   ipcMain.handle('notes:trash', (_event, id: string) => trashNote(db, id))
   ipcMain.handle('notes:restore', (_event, id: string) => restoreNote(db, id))

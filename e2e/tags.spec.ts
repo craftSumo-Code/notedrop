@@ -95,7 +95,7 @@ test('crea una etiqueta, etiqueta una nota, filtra y la quita', async () => {
     await expect(ui.listTitle).toHaveText(TAG)
     await expect(ui.removeTag(TAG)).toBeVisible()
 
-    await page.getByTitle('Nueva nota').click()
+    await page.getByRole('button', { name: 'Nueva nota', exact: true }).click()
     await expect(ui.items).toHaveCount(2)
     await expect(ui.firstNote).toHaveAttribute('data-selected', 'true')
     await expect(ui.title).toHaveValue('')
