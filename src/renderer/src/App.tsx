@@ -312,8 +312,21 @@ function App(): React.JSX.Element {
   const canBack = back(history, noteExists) !== null
   const canForward = forward(history, noteExists) !== null
 
-  const handleCreateNotebook = async (name: string, parentId?: string): Promise<boolean> => {
+  const handleCreateNotebook = async (
+    name: string,
+    parentId?: string,
+    templateId?: string
+  ): Promise<boolean> => {
     try {
+      if (templateId) {
+        const created = await window.api.notebooks.createFromTemplate(name, templateId, parentId)
+        setNotebooks((list) => [...list, ...created.notebooks])
+        setTags((list) => [
+          ...list,
+          ...created.tags.filter((tag) => !list.some((t) => t.id === tag.id))
+        ])
+        return true
+      }
       const notebook = await window.api.notebooks.create(name, parentId)
       setNotebooks((list) => [...list, notebook])
       return true

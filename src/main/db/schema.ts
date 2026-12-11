@@ -1,8 +1,9 @@
 export const schema = `
 CREATE TABLE IF NOT EXISTS notebooks (
   id TEXT PRIMARY KEY,
-  name TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
   parent_id TEXT REFERENCES notebooks(id),
+  icon TEXT,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );

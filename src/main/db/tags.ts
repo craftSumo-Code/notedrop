@@ -53,6 +53,15 @@ export function createTag(db: Database.Database, name: string, now = Date.now())
   return { id, name: clean }
 }
 
+/** Returns the tag with that name, creating it if it doesn't exist. */
+export function ensureTag(db: Database.Database, name: string, now = Date.now()): Tag {
+  const existing = db.prepare(byNameSql).get(name.trim()) as { id: string } | undefined
+  if (existing) {
+    return { id: existing.id, name: name.trim() }
+  }
+  return createTag(db, name, now)
+}
+
 export function tagNote(
   db: Database.Database,
   noteId: string,

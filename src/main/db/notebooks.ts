@@ -1,15 +1,18 @@
 import { randomUUID } from 'crypto'
 import type Database from 'better-sqlite3'
-import type { Notebook } from '../../shared/types'
+import { notebookIcons } from '../../shared/types'
+import type { Notebook, NotebookIcon, TemplateResult } from '../../shared/types'
+import { findTemplate } from '../../shared/notebookTemplates'
+import { ensureTag } from './tags'
 
-type NotebookRow = { id: string; name: string; parent_id: string | null }
+type NotebookRow = { id: string; name: string; parent_id: string | null; icon: string | null }
 
 const listSql = `
-  SELECT id, name, parent_id FROM notebooks ORDER BY created_at, rowid
+  SELECT id, name, parent_id, icon FROM notebooks ORDER BY created_at, rowid
 `
 
-const byNameSql = `
-  SELECT id FROM notebooks WHERE name = ?
+const siblingByNameSql = `
+  SELECT id FROM notebooks WHERE name = ? AND parent_id IS ? AND id IS NOT ?
 `
 
 const byIdSql = `
@@ -17,7 +20,7 @@ const byIdSql = `
 `
 
 const rowByIdSql = `
-  SELECT id, name, parent_id FROM notebooks WHERE id = ?
+  SELECT id, name, parent_id, icon FROM notebooks WHERE id = ?
 `
 
 const parentOfSql = `
@@ -29,38 +32,71 @@ const moveSql = `
 `
 
 const insertSql = `
-  INSERT INTO notebooks (id, name, parent_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+  INSERT INTO notebooks (id, name, parent_id, icon, created_at, updated_at)
+  VALUES (?, ?, ?, ?, ?, ?)
 `
+
+function toIcon(value: string | null): NotebookIcon | null {
+  return notebookIcons.find((icon) => icon === value) ?? null
+}
+
+function toNotebook(row: NotebookRow): Notebook {
+  return { id: row.id, name: row.name, parentId: row.parent_id, icon: toIcon(row.icon) }
+}
 
 export function listNotebooks(db: Database.Database): Notebook[] {
   const rows = db.prepare(listSql).all() as NotebookRow[]
-  return rows.map((row) => ({ id: row.id, name: row.name, parentId: row.parent_id }))
+  return rows.map(toNotebook)
 }
 
 export function createNotebook(
   db: Database.Database,
   name: string,
   now = Date.now(),
-  parentId?: string
+  parentId?: string,
+  icon: NotebookIcon | null = null
 ): Notebook {
   const clean = name.trim()
   if (!clean) {
     throw new Error('Falta el nombre')
   }
 
-  if (db.prepare(byNameSql).get(clean)) {
-    throw new Error('Ya existe ese notebook')
-  }
-
   if (parentId && !db.prepare(byIdSql).get(parentId)) {
     throw new Error('Notebook padre no encontrado')
   }
 
-  const id = randomUUID()
   const parent = parentId ?? null
-  db.prepare(insertSql).run(id, clean, parent, now, now)
+  if (db.prepare(siblingByNameSql).get(clean, parent, null)) {
+    throw new Error('Ya existe ese notebook')
+  }
 
-  return { id, name: clean, parentId: parent }
+  const id = randomUUID()
+  db.prepare(insertSql).run(id, clean, parent, icon, now, now)
+
+  return { id, name: clean, parentId: parent, icon }
+}
+
+/** Creates the notebook, its child notebooks and the template's tags (reusing existing ones). */
+export function createNotebookFromTemplate(
+  db: Database.Database,
+  name: string,
+  templateId: string,
+  now = Date.now(),
+  parentId?: string
+): TemplateResult {
+  const template = findTemplate(templateId)
+  if (!template) {
+    throw new Error('Plantilla no encontrada')
+  }
+
+  return db.transaction(() => {
+    const root = createNotebook(db, name, now, parentId, template.icon)
+    const children = template.notebooks.map((child) =>
+      createNotebook(db, child.name, now, root.id, child.icon)
+    )
+    const tags = template.tags.map((tag) => ensureTag(db, tag, now))
+    return { notebooks: [root, ...children], tags }
+  })()
 }
 
 export function moveNotebook(
@@ -90,7 +126,11 @@ export function moveNotebook(
     }
   }
 
+  if (db.prepare(siblingByNameSql).get(row.name, parentId, id)) {
+    throw new Error('Ya existe un notebook con ese nombre ahí')
+  }
+
   db.prepare(moveSql).run(parentId, now, id)
 
-  return { id: row.id, name: row.name, parentId }
+  return toNotebook({ ...row, parent_id: parentId })
 }

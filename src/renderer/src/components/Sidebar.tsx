@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import {
-  BookIcon,
   BookOpenIcon,
   CaretDownIcon,
   CaretRightIcon,
@@ -13,9 +12,11 @@ import {
 import type { Icon } from '@phosphor-icons/react'
 import type { Notebook, Tag } from '../../../shared/types'
 import { childrenOf } from '../lib/notebooks'
+import { notebookIcon } from '../lib/notebookIcons'
 import ContextMenu from './ContextMenu'
 import MoveNotebookDialog from './MoveNotebookDialog'
 import NewNotebookDialog from './NewNotebookDialog'
+import NotebookIcon from './NotebookIcon'
 import StatusIcon from './StatusIcon'
 import { listedStatuses, statusKey, statusLabels } from '../lib/status'
 
@@ -188,7 +189,7 @@ function NotebookNode(props: NotebookNodeProps): React.JSX.Element {
         )}
         <div className="min-w-0 flex-1">
           <Item
-            icon={BookIcon}
+            icon={notebookIcon(notebook.icon)}
             indent={33 + depth * 14}
             label={notebook.name}
             count={counts[notebook.id] ?? 0}
@@ -253,7 +254,7 @@ function Breadcrumb({ path, onRoot, onEnter }: BreadcrumbProps): React.JSX.Eleme
         </span>
       ))}
       <CaretRightIcon size={10} className="shrink-0 text-faint" />
-      <BookIcon size={14} className="shrink-0 text-muted" />
+      <NotebookIcon icon={current.icon} size={14} className="shrink-0 text-muted" />
       <span className="truncate">{current.name}</span>
     </nav>
   )
@@ -276,7 +277,7 @@ type Props = {
   counts: Record<string, number>
   selected: string
   onSelect: (key: string) => void
-  onCreateNotebook: (name: string, parentId?: string) => Promise<boolean>
+  onCreateNotebook: (name: string, parentId?: string, templateId?: string) => Promise<boolean>
   onMoveNotebook: (id: string, parentId: string | null) => Promise<boolean>
   onCreateTag: (name: string) => Promise<boolean>
 }
@@ -453,7 +454,9 @@ export default function Sidebar({
       {addingParentId !== undefined && (
         <NewNotebookDialog
           parentName={notebooks.find((nb) => nb.id === addingParentId)?.name}
-          onCreate={(name) => onCreateNotebook(name, addingParentId ?? undefined)}
+          onCreate={(name, templateId) =>
+            onCreateNotebook(name, addingParentId ?? undefined, templateId)
+          }
           onClose={() => setAdding(null)}
         />
       )}

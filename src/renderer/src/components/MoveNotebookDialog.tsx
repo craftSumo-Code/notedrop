@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookIcon, BookOpenIcon, MagnifyingGlassIcon } from '@phosphor-icons/react'
+import { BookOpenIcon, MagnifyingGlassIcon } from '@phosphor-icons/react'
 import type { Notebook } from '../../../shared/types'
 import { flattenTree, subtreeIds } from '../lib/notebooks'
+import { notebookIcon } from '../lib/notebookIcons'
+import NotebookIcon from './NotebookIcon'
 
 const ROOT = 'root'
 
@@ -68,7 +70,9 @@ export default function MoveNotebookDialog({
 
   const option = (id: string, label: string, depth: number, isRoot = false): React.JSX.Element => {
     const isCurrent = id === currentParent
-    const OptionIcon = isRoot ? BookOpenIcon : BookIcon
+    const OptionIcon = isRoot
+      ? BookOpenIcon
+      : notebookIcon(notebooks.find((nb) => nb.id === id)?.icon ?? null)
     return (
       <label
         key={id}
@@ -114,7 +118,7 @@ export default function MoveNotebookDialog({
           id="move-notebook-title"
           className="flex items-center gap-2 border-b border-border px-4 py-3 text-sm font-semibold"
         >
-          <BookIcon className="shrink-0 text-muted" />
+          <NotebookIcon icon={notebook.icon} className="shrink-0 text-muted" />
           <span>
             Mover <span className="text-accent-300">{notebook.name}</span>
           </span>

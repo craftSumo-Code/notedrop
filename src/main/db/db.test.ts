@@ -17,7 +17,12 @@ import {
   trashNote,
   updateNote
 } from './notes'
-import { createNotebook, listNotebooks, moveNotebook } from './notebooks'
+import {
+  createNotebook,
+  createNotebookFromTemplate,
+  listNotebooks,
+  moveNotebook
+} from './notebooks'
 import { createTag, listTags, tagNote, untagNote } from './tags'
 import { seedIfEmpty } from './seed'
 
@@ -182,7 +187,8 @@ describe('base de datos', () => {
     expect(notebooks[notebooks.length - 1]).toEqual({
       id: notebook.id,
       name: 'Recetas',
-      parentId: null
+      parentId: null,
+      icon: null
     })
   })
 
@@ -210,6 +216,96 @@ describe('base de datos', () => {
     expect(listNotebooks(db)).toHaveLength(4)
   })
 
+  it('repite un nombre en otro padre, pero no entre hermanos', () => {
+    const trabajo = notebookId(db, 'Trabajo')
+    const personal = notebookId(db, 'Personal')
+
+    createNotebook(db, 'Bugs', NOW, trabajo)
+    const other = createNotebook(db, 'Bugs', NOW, personal)
+
+    expect(other.parentId).toBe(personal)
+    expect(() => createNotebook(db, 'Bugs', NOW, trabajo)).toThrow(/Ya existe ese notebook/)
+    expect(() => createNotebook(db, 'Trabajo', NOW, trabajo)).not.toThrow()
+  })
+
+  it('la base no deja dos notebooks raíz con el mismo nombre', () => {
+    const insert = db.prepare(
+      'INSERT INTO notebooks (id, name, parent_id, created_at, updated_at) VALUES (?, ?, NULL, 1, 1)'
+    )
+    expect(() => insert.run('x', 'Trabajo')).toThrow(/UNIQUE/)
+  })
+
+  it('no mueve un notebook donde ya hay uno con su nombre', () => {
+    const trabajo = notebookId(db, 'Trabajo')
+    const ideas = notebookId(db, 'Ideas')
+    createNotebook(db, 'Ideas', NOW, trabajo)
+
+    expect(() => moveNotebook(db, ideas, trabajo)).toThrow(/Ya existe un notebook con ese nombre/)
+    expect(listNotebooks(db).find((nb) => nb.id === ideas)?.parentId).toBeNull()
+  })
+
+  it('crea un notebook desde la plantilla de desarrollo de producto', () => {
+    const before = listTags(db).length
+    const result = createNotebookFromTemplate(db, ' AIBR ', 'product-development', NOW + 1_000)
+    const [root, ...children] = result.notebooks
+
+    expect(root).toMatchObject({ name: 'AIBR', parentId: null, icon: 'cube' })
+    expect(children.map((nb) => nb.name)).toEqual([
+      'Features',
+      'Bugs',
+      'Performance',
+      'Experiments',
+      'Refactoring',
+      'Testing',
+      'Chores',
+      'Release Notes',
+      'Decisions'
+    ])
+    expect(children.every((nb) => nb.parentId === root.id)).toBe(true)
+    expect(children.find((nb) => nb.name === 'Bugs')?.icon).toBe('bug')
+    expect(listNotebooks(db)).toEqual(expect.arrayContaining(result.notebooks))
+    expect(result.tags.map((t) => t.name)).toEqual([
+      'Web',
+      'Server',
+      'Mobile',
+      'Docs',
+      'Security',
+      'Important'
+    ])
+    expect(listTags(db)).toHaveLength(before + 6)
+  })
+
+  it('la plantilla reutiliza las etiquetas que ya existen', () => {
+    const web = createTag(db, 'Web', NOW)
+    const before = listTags(db).length
+
+    const result = createNotebookFromTemplate(db, 'AIBR', 'product-development', NOW)
+
+    expect(result.tags[0]).toEqual(web)
+    expect(listTags(db)).toHaveLength(before + 5)
+  })
+
+  it('la plantilla se puede usar en dos productos', () => {
+    createNotebookFromTemplate(db, 'AIBR', 'product-development', NOW)
+    createNotebookFromTemplate(db, 'Slik', 'product-development', NOW)
+
+    expect(listNotebooks(db).filter((nb) => nb.name === 'Bugs')).toHaveLength(2)
+  })
+
+  it('si falla la plantilla no deja nada a medias', () => {
+    const notebooks = listNotebooks(db).length
+    const tags = listTags(db).length
+
+    expect(() => createNotebookFromTemplate(db, 'Trabajo', 'product-development', NOW)).toThrow(
+      /Ya existe ese notebook/
+    )
+    expect(() => createNotebookFromTemplate(db, 'AIBR', 'x', NOW)).toThrow(
+      /Plantilla no encontrada/
+    )
+    expect(listNotebooks(db)).toHaveLength(notebooks)
+    expect(listTags(db)).toHaveLength(tags)
+  })
+
   it('mueve un notebook dentro de otro y lo vuelve a la raíz', () => {
     const trabajo = notebookId(db, 'Trabajo')
     const ideas = notebookId(db, 'Ideas')
@@ -217,7 +313,8 @@ describe('base de datos', () => {
     expect(moveNotebook(db, ideas, trabajo, NOW + 1_000)).toEqual({
       id: ideas,
       name: 'Ideas',
-      parentId: trabajo
+      parentId: trabajo,
+      icon: null
     })
     expect(listNotebooks(db).find((nb) => nb.id === ideas)?.parentId).toBe(trabajo)
 
@@ -571,9 +668,61 @@ describe('migración de notebooks', () => {
       db.close()
 
       expect(notebooks).toEqual([
-        { id: 'nb1', name: 'Viejo', parentId: null },
-        { id: child.id, name: 'Hijo', parentId: 'nb1' }
+        { id: 'nb1', name: 'Viejo', parentId: null, icon: null },
+        { id: child.id, name: 'Hijo', parentId: 'nb1', icon: null }
       ])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe('migración de nombres de notebooks', () => {
+  it('pasa de nombres únicos globales a únicos por padre sin perder notas', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'notedrop-'))
+    const path = join(dir, 'old.db')
+    try {
+      const old = new Database(path)
+      old.exec(`
+        CREATE TABLE notebooks (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL UNIQUE,
+          parent_id TEXT REFERENCES notebooks(id),
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE notes (
+          id TEXT PRIMARY KEY,
+          notebook_id TEXT NOT NULL REFERENCES notebooks(id),
+          title TEXT NOT NULL DEFAULT '',
+          body TEXT NOT NULL DEFAULT '',
+          favorite INTEGER NOT NULL DEFAULT 0,
+          deleted_at INTEGER,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        INSERT INTO notebooks (id, name, created_at, updated_at) VALUES ('a', 'AIBR', 1, 1);
+        INSERT INTO notebooks (id, name, parent_id, created_at, updated_at)
+          VALUES ('b', 'Bugs', 'a', 2, 2);
+        INSERT INTO notebooks (id, name, created_at, updated_at) VALUES ('s', 'Slik', 3, 3);
+        INSERT INTO notes (id, notebook_id, title, created_at, updated_at)
+          VALUES ('n1', 'b', 'Vieja', 1, 1);
+      `)
+      old.close()
+
+      const db = openDatabase(path, NOW)
+      const bugs = createNotebook(db, 'Bugs', NOW, 's')
+      const notebooks = listNotebooks(db)
+      const note = getNote(db, 'n1')
+      db.close()
+
+      expect(notebooks).toEqual([
+        { id: 'a', name: 'AIBR', parentId: null, icon: null },
+        { id: 'b', name: 'Bugs', parentId: 'a', icon: null },
+        { id: 's', name: 'Slik', parentId: null, icon: null },
+        { id: bugs.id, name: 'Bugs', parentId: 's', icon: null }
+      ])
+      expect(note?.notebook).toBe('Bugs')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

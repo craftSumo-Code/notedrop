@@ -19,7 +19,28 @@ export type Note = {
 
 export type NoteChanges = { title: string; body: string }
 
-export type Notebook = { id: string; name: string; parentId: string | null }
+export const notebookIcons = [
+  'cube',
+  'magic-wand',
+  'bug',
+  'gauge',
+  'flask',
+  'diamond',
+  'test-tube',
+  'broom',
+  'megaphone',
+  'signpost'
+] as const
+export type NotebookIcon = (typeof notebookIcons)[number]
+
+export type Notebook = {
+  id: string
+  name: string
+  parentId: string | null
+  icon: NotebookIcon | null
+}
+
+export type TemplateResult = { notebooks: Notebook[]; tags: Tag[] }
 
 export type Api = {
   notes: {
@@ -41,6 +62,11 @@ export type Api = {
   notebooks: {
     list: () => Promise<Notebook[]>
     create: (name: string, parentId?: string) => Promise<Notebook>
+    createFromTemplate: (
+      name: string,
+      templateId: string,
+      parentId?: string
+    ) => Promise<TemplateResult>
     move: (id: string, parentId: string | null) => Promise<Notebook>
   }
   tags: {
