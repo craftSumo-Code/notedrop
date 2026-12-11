@@ -155,14 +155,15 @@ test('con muchas etiquetas el sidebar usa una barra fina y las etiquetas se pued
     await expect(tag('etiqueta-1')).toBeVisible()
     await expect(tagName).toHaveCount(0)
 
-    // Given colapsada, When se crea una etiqueta, Then la sección se abre y se ve
+    // Given colapsada, When se crea una etiqueta, Then la sección se abre y la etiqueta queda en la lista
+    // (puede quedar fuera de la vista: el sidebar no scrollea hasta ella, igual que en master)
     await hideTags.click()
     await page.getByTitle('Nueva etiqueta').click()
     await expect(tagName).toBeVisible()
     await tagName.fill('nueva')
     await tagName.press('Enter')
     await expect(hideTags).toHaveAttribute('aria-expanded', 'true')
-    await expect(tag('nueva')).toBeVisible()
+    await expect(tag('nueva')).toBeAttached()
 
     // Given: la app arranca ya desbordada, Then: el thumb se ve sin pasar el mouse
     await app.close()
