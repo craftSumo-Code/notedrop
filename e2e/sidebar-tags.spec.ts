@@ -13,8 +13,8 @@ import { appEnv } from './env'
 
 const TAGS = 25
 
-/** Pixels in the sidebar scrollbar that differ from the sidebar background next to it. */
-async function thumbPixels(page: Page): Promise<number> {
+/** Scrollbar pixels that differ from the sidebar background next to them (thumb) and that match it (track). */
+async function barPixels(page: Page): Promise<{ thumb: number; track: number }> {
   const sb = await page.locator('aside .scroll-thin').evaluate((el: HTMLElement) => {
     const r = el.getBoundingClientRect()
     return {
@@ -37,7 +37,8 @@ async function thumbPixels(page: Page): Promise<number> {
     const ctx = canvas.getContext('2d')!
     ctx.drawImage(img, 0, 0)
     const d = ctx.getImageData(0, 0, img.width, img.height).data
-    let n = 0
+    let thumb = 0
+    let track = 0
     for (let y = 0; y < img.height; y++) {
       const ref = y * img.width * 4
       for (let x = 3; x < img.width - 1; x++) {
@@ -46,10 +47,11 @@ async function thumbPixels(page: Page): Promise<number> {
           Math.abs(d[i] - d[ref]) +
           Math.abs(d[i + 1] - d[ref + 1]) +
           Math.abs(d[i + 2] - d[ref + 2])
-        if (diff > 12) n++
+        if (diff > 12) thumb++
+        else track++
       }
     }
-    return n
+    return { thumb, track }
   }, png.toString('base64'))
 }
 
@@ -113,20 +115,37 @@ test('con muchas etiquetas el sidebar usa una barra fina y las etiquetas se pued
     expect(size.overflows).toBe(true)
     expect(size.scrollbar).toBeLessThanOrEqual(6)
 
-    // Then: el thumb se ve en reposo, con hover y después de scrollear
-    expect(await thumbPixels(page)).toBeGreaterThan(500)
+    // Then: el thumb se ve en reposo, con hover sobre el sidebar y después de scrollear;
+    // el track es transparente (se ve el fondo del sidebar)
+    const atRest = await barPixels(page)
+    expect(atRest.thumb).toBeGreaterThan(500)
+    expect(atRest.track).toBeGreaterThan(200)
     await page.mouse.move(100, 300)
     await page.mouse.wheel(0, 120)
     await page.waitForTimeout(200)
-    expect(await thumbPixels(page)).toBeGreaterThan(500)
+    expect((await barPixels(page)).thumb).toBeGreaterThan(500)
 
     // Then: el handle de resize no tapa la barra y no tapa más de la lista de notas que en master (2px)
     const hits = await hitColumns(page)
     expect(hits.scrollbar.every((h) => h === 'sidebar')).toBe(true)
     expect(hits.handleOverList).toBeLessThanOrEqual(2.5)
 
-    // When: dos clics en el mismo punto del caret, Then: colapsa y vuelve a abrir sin correrse
+    // When: el puntero pasa sobre el thumb, Then: el thumb se aclara
     await scroller.evaluate((el) => el.scrollTo(0, 0))
+    const bar = await scroller.evaluate((el: HTMLElement) => {
+      const r = el.getBoundingClientRect()
+      return { x: r.left + el.clientWidth + 3, y: r.top + 20 }
+    })
+    const thumbColor = (): Promise<Buffer> =>
+      page.screenshot({ clip: { x: bar.x - 0.5, y: bar.y, width: 1, height: 1 } })
+    await page.mouse.move(100, 300)
+    const idle = await thumbColor()
+    await page.mouse.move(bar.x, bar.y)
+    await page.waitForTimeout(200)
+    expect((await thumbColor()).equals(idle)).toBe(false)
+    await page.mouse.move(100, 300)
+
+    // When: dos clics en el mismo punto del caret, Then: colapsa y vuelve a abrir sin correrse
     const box = (await hideTags.boundingBox())!
     await page.mouse.click(box.x + 2, box.y + box.height / 2)
     await expect(tag('etiqueta-1')).toHaveCount(0)
@@ -152,7 +171,7 @@ test('con muchas etiquetas el sidebar usa una barra fina y las etiquetas se pued
     await page.setViewportSize({ width: 1100, height: 700 })
     await expect(page.getByRole('button', { name: 'nueva', exact: true })).toBeAttached()
     await page.waitForTimeout(300)
-    expect(await thumbPixels(page)).toBeGreaterThan(500)
+    expect((await barPixels(page)).thumb).toBeGreaterThan(500)
   } finally {
     await app?.close()
     rmSync(dir, { recursive: true, force: true })
@@ -184,6 +203,15 @@ test('las secciones usan el mismo caret que los notebooks', async () => {
     await expect(notebookName).toHaveCount(0)
     await nav.getByRole('button', { name: 'Volver a todos los notebooks' }).click()
 
+    // Then cerrado: el caret apunta a la derecha (mismo trazo que el CaretRight de "Detalle")
+    const path = (name: string): Promise<string | null> =>
+      button(name)
+        .locator('svg path')
+        .first()
+        .evaluate((el) => el.getAttribute('d'))
+    const caretRight = await path('Entrar a Trabajo')
+    expect(await path('Abrir Trabajo')).toBe(caretRight)
+
     // Then cerrado: caret del notebook = caret de las secciones colapsadas
     const closedNotebook = await svg('Abrir Trabajo')
     await button('Ocultar Estado').click()
@@ -191,9 +219,10 @@ test('las secciones usan el mismo caret que los notebooks', async () => {
     expect(await svg('Mostrar Estado')).toBe(closedNotebook)
     expect(await svg('Mostrar Etiquetas')).toBe(closedNotebook)
 
-    // Then abierto: caret del notebook = caret de las secciones abiertas
+    // Then abierto: caret del notebook = caret de las secciones abiertas, y ya no apunta a la derecha
     await button('Abrir Trabajo').click()
     const openNotebook = await svg('Cerrar Trabajo')
+    expect(await path('Cerrar Trabajo')).not.toBe(caretRight)
     await button('Mostrar Estado').click()
     await button('Mostrar Etiquetas').click()
     expect(await svg('Ocultar Estado')).toBe(openNotebook)
