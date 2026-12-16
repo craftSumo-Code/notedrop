@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { caretCoordinates } from '../lib/caret'
+import { continueList } from '../lib/lists'
 import { applyCommand, filterCommands, slashQuery } from '../lib/slash'
 import type { SlashCommand } from '../lib/slash'
 
@@ -44,19 +45,32 @@ export default function MarkdownEditor({ defaultValue, onChange }: Props): React
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
-    if (!slash || commands.length === 0) return
-    const active = Math.min(slash.active, commands.length - 1)
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      const delta = e.key === 'ArrowDown' ? 1 : -1
-      setSlash({ ...slash, active: (active + delta + commands.length) % commands.length })
-    } else if (e.key === 'Enter' || e.key === 'Tab') {
-      e.preventDefault()
-      run(commands[active])
-    } else if (e.key === 'Escape') {
-      e.preventDefault()
-      setSlash(null)
+    if (slash && commands.length > 0) {
+      const active = Math.min(slash.active, commands.length - 1)
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        const delta = e.key === 'ArrowDown' ? 1 : -1
+        setSlash({ ...slash, active: (active + delta + commands.length) % commands.length })
+      } else if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault()
+        run(commands[active])
+      } else if (e.key === 'Escape') {
+        e.preventDefault()
+        setSlash(null)
+      }
+      return
     }
+
+    if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return
+    if (e.nativeEvent.isComposing) return
+    const textarea = e.currentTarget
+    if (textarea.selectionStart !== textarea.selectionEnd) return
+    const result = continueList(textarea.value, textarea.selectionStart)
+    if (!result) return
+    e.preventDefault()
+    textarea.value = result.text
+    textarea.setSelectionRange(result.caret, result.caret)
+    onChange(result.text)
   }
 
   const active = slash ? Math.min(slash.active, commands.length - 1) : -1
