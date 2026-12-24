@@ -20,6 +20,26 @@ body {
   -webkit-app-region: no-drag;
 }
 
+/* Thin theme-colored scrollbar. The thumb is always painted: Chromium does not
+   repaint ::-webkit-scrollbar-thumb when the container's :hover changes.
+   The gutter is reserved so content does not shift when overflow comes and goes. */
+@utility scroll-thin {
+  scrollbar-gutter: stable;
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    border-radius: 3px;
+    background: var(--color-border);
+  }
+  &::-webkit-scrollbar-thumb:hover {
+    background: var(--color-faint);
+  }
+}
+
 .drag :is(button, input, select, textarea, a) {
   -webkit-app-region: no-drag;
 }

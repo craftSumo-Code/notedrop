@@ -47,3 +47,45 @@ test('crea un notebook desde la plantilla de desarrollo de producto', async () =
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('la plantilla reabre Etiquetas solo si agrega etiquetas nuevas', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'notedrop-'))
+  let app: ElectronApplication | undefined
+
+  try {
+    app = await _electron.launch({ args: ['.'], env: appEnv(join(dir, 'test.db')) })
+    const page = await app.firstWindow()
+    const nav = page.locator('nav')
+    const button = (name: string): ReturnType<typeof nav.getByRole> =>
+      nav.getByRole('button', { name, exact: true })
+    const dialog = page.getByRole('dialog')
+    const createNotebook = async (name: string, fromTemplate: boolean): Promise<void> => {
+      await page.getByTitle('Nuevo notebook').click()
+      if (fromTemplate) {
+        await dialog.getByRole('radio', { name: /Desarrollo de producto/ }).check()
+      }
+      await dialog.getByRole('textbox', { name: 'Nombre del notebook', exact: true }).fill(name)
+      await dialog.getByRole('button', { name: 'Crear', exact: true }).click()
+      await expect(dialog).toHaveCount(0)
+      await expect(button(name)).toBeVisible()
+    }
+
+    // Given colapsada, When el notebook se crea sin plantilla, Then sigue colapsada
+    await button('Ocultar Etiquetas').click()
+    await createNotebook('Vacío', false)
+    await expect(button('Mostrar Etiquetas')).toHaveAttribute('aria-expanded', 'false')
+
+    // When la plantilla agrega etiquetas nuevas, Then se abre y las muestra
+    await createNotebook('AIBR', true)
+    await expect(button('Ocultar Etiquetas')).toHaveAttribute('aria-expanded', 'true')
+    await expect(button('Web')).toBeVisible()
+
+    // When todas las etiquetas de la plantilla ya existen, Then sigue colapsada
+    await button('Ocultar Etiquetas').click()
+    await createNotebook('Slik', true)
+    await expect(button('Mostrar Etiquetas')).toHaveAttribute('aria-expanded', 'false')
+  } finally {
+    await app?.close()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
