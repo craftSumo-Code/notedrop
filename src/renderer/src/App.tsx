@@ -191,6 +191,13 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
+      // Menus that use Escape to close call preventDefault before it gets here
+      if (e.key === 'Escape') {
+        if (!e.defaultPrevented && !e.isComposing && !e.repeat) {
+          setExpanded(false)
+        }
+        return
+      }
       if (!(e.metaKey || e.ctrlKey)) {
         return
       }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowCounterClockwiseIcon,
   ArrowLeftIcon,
@@ -67,9 +67,22 @@ type MenuProps = {
   items: { id: string; name: string }[]
   selectedId?: string
   onPick: (id: string) => void
+  onClose: () => void
 }
 
-function Menu({ items, selectedId, onPick }: MenuProps): React.JSX.Element {
+function Menu({ items, selectedId, onPick, onClose }: MenuProps): React.JSX.Element {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return
+      // A dialog on top closes first
+      if (document.querySelector('dialog[open]')) return
+      e.preventDefault()
+      onClose()
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
+
   return (
     <ul
       role="menu"
@@ -307,6 +320,7 @@ export default function Editor({
               <Menu
                 items={notebooks}
                 selectedId={note.notebookId}
+                onClose={closeMenu}
                 onPick={(id) => {
                   setMenu(null)
                   if (id !== note.notebookId) onMove(id)
@@ -334,6 +348,7 @@ export default function Editor({
               <Menu
                 items={noteStatuses.map((status) => ({ id: status, name: statusLabels[status] }))}
                 selectedId={note.status}
+                onClose={closeMenu}
                 onPick={(id) => {
                   setMenu(null)
                   if (id !== note.status) onSetStatus(id as NoteStatus)
@@ -373,6 +388,7 @@ export default function Editor({
             {openMenu === 'tag' && (
               <Menu
                 items={available}
+                onClose={closeMenu}
                 onPick={(id) => {
                   setMenu(null)
                   onAddTag(id)
