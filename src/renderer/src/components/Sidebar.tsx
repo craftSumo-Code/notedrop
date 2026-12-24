@@ -10,7 +10,7 @@ import {
 } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import type { Notebook, Tag } from '../../../shared/types'
-import { childrenOf } from '../lib/notebooks'
+import { childrenOf, pathTo } from '../lib/notebooks'
 import { notebookIcon } from '../lib/notebookIcons'
 import type { SidebarSections } from '../lib/sidebarSections'
 import ContextMenu from './ContextMenu'
@@ -263,17 +263,6 @@ function Breadcrumb({ path, onRoot, onEnter }: BreadcrumbProps): React.JSX.Eleme
       <span className="truncate">{current.name}</span>
     </nav>
   )
-}
-
-function pathTo(notebooks: Notebook[], id: string | null): Notebook[] {
-  const path: Notebook[] = []
-  let current = notebooks.find((nb) => nb.id === id)
-  while (current) {
-    path.unshift(current)
-    const parentId = current.parentId
-    current = notebooks.find((nb) => nb.id === parentId)
-  }
-  return path
 }
 
 type Props = {

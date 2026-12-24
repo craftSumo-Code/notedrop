@@ -548,6 +548,7 @@ function App(): React.JSX.Element {
           <NoteList
             title={titleOf(selected, selectedNotebook, selectedTag)}
             notes={visibleNotes}
+            notebooks={notebooks}
             selectedId={selectedId}
             query={query}
             onSearch={setQuery}

@@ -9,8 +9,9 @@ import {
   SidebarSimpleIcon,
   TrashIcon
 } from '@phosphor-icons/react'
-import type { Note } from '../../../shared/types'
+import type { Note, Notebook } from '../../../shared/types'
 import { formatDate } from '../lib/formatDate'
+import { pathTo } from '../lib/notebooks'
 import Tooltip from './Tooltip'
 import { sortLabels } from '../lib/sort'
 import type { Sort, SortField } from '../lib/sort'
@@ -111,9 +112,26 @@ function SortChip({ sort, onSort }: SortChipProps): React.JSX.Element {
   )
 }
 
+type NotebookPathProps = { notebooks: Notebook[]; notebookId: string }
+
+function NotebookPath({ notebooks, notebookId }: NotebookPathProps): React.JSX.Element | null {
+  const path = pathTo(notebooks, notebookId)
+  if (path.length === 0) {
+    return null
+  }
+
+  return (
+    <span className="-order-1 flex items-center gap-1 text-xs text-muted">
+      <BookIcon size={12} className="shrink-0" />
+      <span className="truncate">{path.map((nb) => nb.name).join(' / ')}</span>
+    </span>
+  )
+}
+
 type Props = {
   title: string
   notes: Note[]
+  notebooks: Notebook[]
   selectedId: string | null
   query: string
   onSearch: (query: string) => void
@@ -129,6 +147,7 @@ type Props = {
 export default function NoteList({
   title,
   notes,
+  notebooks,
   selectedId,
   query,
   onSearch,
@@ -200,12 +219,7 @@ export default function NoteList({
                 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
             >
               <span className="truncate text-sm font-bold">{note.title || 'Sin título'}</span>
-              {note.notebook && (
-                <span className="-order-1 flex items-center gap-1 truncate text-xs text-muted">
-                  <BookIcon size={12} className="shrink-0" />
-                  {note.notebook}
-                </span>
-              )}
+              <NotebookPath notebooks={notebooks} notebookId={note.notebookId} />
               <span className="text-xs text-accent-300">{formatDate(note.updatedAt)}</span>
               <span className="truncate text-sm text-muted">{note.body}</span>
             </button>

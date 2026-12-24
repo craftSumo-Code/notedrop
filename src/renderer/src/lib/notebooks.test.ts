@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Notebook } from '../../../shared/types'
-import { childrenOf, flattenTree, subtreeIds, withSubtreeCounts } from './notebooks'
+import { childrenOf, flattenTree, pathTo, subtreeIds, withSubtreeCounts } from './notebooks'
 
 const notebooks: Notebook[] = [
   { id: 'A', name: 'A', parentId: null, icon: null },
@@ -17,6 +17,31 @@ describe('childrenOf', () => {
   it('con padre devuelve solo sus hijos directos', () => {
     expect(childrenOf(notebooks, 'A').map((nb) => nb.id)).toEqual(['B'])
     expect(childrenOf(notebooks, 'C')).toEqual([])
+  })
+})
+
+describe('pathTo', () => {
+  const names = (list: Notebook[], id: string | null): string[] =>
+    pathTo(list, id).map((nb) => nb.name)
+
+  it('va de la raíz hasta el notebook pedido', () => {
+    expect(names(notebooks, 'C')).toEqual(['A', 'B', 'C'])
+  })
+
+  it('un notebook de la raíz es su propia ruta', () => {
+    expect(names(notebooks, 'D')).toEqual(['D'])
+  })
+
+  it('sin notebook o con un id desconocido no hay ruta', () => {
+    expect(pathTo(notebooks, null)).toEqual([])
+    expect(pathTo(notebooks, 'Z')).toEqual([])
+  })
+
+  it('al mover un notebook cambia su ruta y la de sus subnotebooks', () => {
+    const moved = notebooks.map((nb) => (nb.id === 'B' ? { ...nb, parentId: 'D' } : nb))
+
+    expect(names(moved, 'B')).toEqual(['D', 'B'])
+    expect(names(moved, 'C')).toEqual(['D', 'B', 'C'])
   })
 })
 
