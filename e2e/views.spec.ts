@@ -9,6 +9,7 @@ import {
   type Locator,
   type Page
 } from '@playwright/test'
+import { editorText } from './editor-text'
 import { appEnv } from './env'
 
 const BODY = '# Título\n\n- uno\n- dos\n\n[sitio](https://example.com)'
@@ -78,7 +79,7 @@ test('vista previa y dividido muestran el Markdown renderizado', async () => {
 
     await ui.view('Editor').click()
     await expect(ui.preview).toHaveCount(0)
-    await expect(ui.body).toHaveValue(BODY)
+    await expect.poll(() => editorText(ui.body)).toBe(BODY)
   } finally {
     await app?.close()
     rmSync(dir, { recursive: true, force: true })
