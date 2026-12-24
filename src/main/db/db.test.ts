@@ -1,9 +1,10 @@
 import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Database from 'better-sqlite3'
 import { openDatabase } from './index'
+import { listAgents } from './agents'
 import {
   createNote,
   emptyTrash,
@@ -766,5 +767,146 @@ describe('migración de estados', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('agentes', () => {
+  const samples = [
+    {
+      name: 'Resumidor',
+      instructions:
+        'Resumí el párrafo en una sola oración. Usá mis palabras y no agregues datos que no estén en la nota.'
+    },
+    {
+      name: 'Corrector',
+      instructions: 'Corregí la ortografía y la puntuación, sin cambiar lo que dice.'
+    },
+    { name: 'Ideas', instructions: 'Proponé opciones para decidir lo que falta.' },
+    { name: 'Organizador', instructions: 'Pasá el texto a una checklist.' }
+  ]
+
+  let dir: string
+  let path: string
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'notedrop-'))
+    path = join(dir, 'agents.db')
+  })
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  function createDatabaseWithoutAgents(): void {
+    const old = new Database(path)
+    old.exec(`
+      CREATE TABLE notebooks (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        parent_id TEXT REFERENCES notebooks(id),
+        icon TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE notes (
+        id TEXT PRIMARY KEY,
+        notebook_id TEXT NOT NULL REFERENCES notebooks(id),
+        title TEXT NOT NULL DEFAULT '',
+        body TEXT NOT NULL DEFAULT '',
+        favorite INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'none',
+        deleted_at INTEGER,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      INSERT INTO notebooks (id, name, created_at, updated_at) VALUES ('nb1', 'Viejo', 1, 1);
+      INSERT INTO notes (id, notebook_id, title, created_at, updated_at)
+        VALUES ('n1', 'nb1', 'Vieja', 1, 1);
+    `)
+    old.close()
+  }
+
+  it('una base nueva trae los cuatro de ejemplo', () => {
+    const db = openDatabase(path, NOW)
+    const agents = listAgents(db)
+    db.close()
+
+    expect(agents).toEqual(
+      samples.map((sample) => ({
+        ...sample,
+        id: expect.any(String),
+        createdAt: NOW,
+        updatedAt: NOW
+      }))
+    )
+    expect(new Set(agents.map((agent) => agent.id)).size).toBe(4)
+  })
+
+  it('una base que no tenía agentes los recibe al abrir, sin perder sus notas', () => {
+    createDatabaseWithoutAgents()
+
+    const db = openDatabase(path, NOW)
+    const agents = listAgents(db)
+    const titles = listNotes(db).map((note) => note.title)
+    db.close()
+
+    expect(agents.map((agent) => agent.name)).toEqual(samples.map((sample) => sample.name))
+    expect(titles).toEqual(['Vieja'])
+  })
+
+  it('al reabrir la app no se repiten', () => {
+    const first = openDatabase(path, NOW)
+    const created = listAgents(first)
+    first.close()
+
+    const db = openDatabase(path, NOW + 1_000)
+    const agents = listAgents(db)
+    db.close()
+
+    expect(agents).toEqual(created)
+  })
+
+  it('los agentes borrados no vuelven a aparecer', () => {
+    const first = openDatabase(path, NOW)
+    first.prepare('DELETE FROM agents').run()
+    first.close()
+
+    const db = openDatabase(path, NOW + 1_000)
+    const agents = listAgents(db)
+    db.close()
+
+    expect(agents).toEqual([])
+  })
+
+  it('una apertura interrumpida no deja nada a medias y la siguiente los crea', () => {
+    createDatabaseWithoutAgents()
+    const pragma = Database.prototype.pragma
+    const interrupted = vi.spyOn(Database.prototype, 'pragma').mockImplementation(function (
+      this: Database.Database,
+      source,
+      options
+    ) {
+      if (source.startsWith('user_version =')) {
+        throw new Error('Apertura interrumpida')
+      }
+      return pragma.call(this, source, options)
+    })
+
+    try {
+      expect(() => openDatabase(path, NOW)).toThrow(/Apertura interrumpida/)
+    } finally {
+      interrupted.mockRestore()
+    }
+
+    const half = new Database(path)
+    const tables = half.prepare(tablesSql).all() as { name: string }[]
+    half.close()
+    expect(tables.map((table) => table.name)).not.toContain('agents')
+
+    const db = openDatabase(path, NOW)
+    const agents = listAgents(db)
+    db.close()
+
+    expect(agents).toHaveLength(4)
   })
 })

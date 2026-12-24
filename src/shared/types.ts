@@ -1,5 +1,13 @@
 export type Tag = { id: string; name: string }
 
+export type Agent = {
+  id: string
+  name: string
+  instructions: string
+  createdAt: number
+  updatedAt: number
+}
+
 export const noteStatuses = ['none', 'active', 'onHold', 'completed', 'dropped'] as const
 export type NoteStatus = (typeof noteStatuses)[number]
 
@@ -76,5 +84,8 @@ export type Api = {
   trash: {
     list: () => Promise<Note[]>
     empty: () => Promise<number>
+  }
+  agents: {
+    list: () => Promise<Agent[]>
   }
 }

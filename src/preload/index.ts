@@ -33,6 +33,9 @@ const api: Api = {
   trash: {
     list: () => ipcRenderer.invoke('trash:list'),
     empty: () => ipcRenderer.invoke('trash:empty')
+  },
+  agents: {
+    list: () => ipcRenderer.invoke('agents:list')
   }
 }
 

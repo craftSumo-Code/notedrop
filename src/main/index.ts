@@ -4,6 +4,7 @@ import { dirname, join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { openDatabase } from './db'
+import { listAgents } from './db/agents'
 import {
   createNote,
   emptyTrash,
@@ -141,6 +142,7 @@ app.whenReady().then(() => {
   ipcMain.handle('notes:restore', (_event, id: string) => restoreNote(db, id))
   ipcMain.handle('trash:list', () => listTrash(db))
   ipcMain.handle('trash:empty', () => emptyTrash(db))
+  ipcMain.handle('agents:list', () => listAgents(db))
   app.on('will-quit', () => db.close())
 
   nativeTheme.on('updated', () => {
