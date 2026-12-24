@@ -15,6 +15,7 @@ import { pathTo } from '../lib/notebooks'
 import Tooltip from './Tooltip'
 import { sortLabels } from '../lib/sort'
 import type { Sort, SortField } from '../lib/sort'
+import { countTasks } from '../lib/tasks'
 
 const iconBtn =
   'flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-row-hover hover:text-fg active:bg-row-active focus-visible:outline-2 focus-visible:outline-focus'
@@ -128,6 +129,28 @@ function NotebookPath({ notebooks, notebookId }: NotebookPathProps): React.JSX.E
   )
 }
 
+function TaskProgress({ body }: { body: string }): React.JSX.Element | null {
+  const { done, total } = countTasks(body)
+  if (total === 0) {
+    return null
+  }
+
+  return (
+    <span className="relative flex items-center gap-2 text-xs text-muted">
+      <span aria-hidden="true" className="h-1 w-20 overflow-hidden rounded-full bg-faint/40">
+        <span
+          className="block h-full bg-accent-400"
+          style={{ width: `${(done / total) * 100}%` }}
+        />
+      </span>
+      <span>
+        {done} de {total}
+        <span className="sr-only"> tareas completadas</span>
+      </span>
+    </span>
+  )
+}
+
 type Props = {
   title: string
   notes: Note[]
@@ -221,6 +244,7 @@ export default function NoteList({
               <span className="truncate text-sm font-bold">{note.title || 'Sin título'}</span>
               <NotebookPath notebooks={notebooks} notebookId={note.notebookId} />
               <span className="text-xs text-accent-300">{formatDate(note.updatedAt)}</span>
+              <TaskProgress body={note.body} />
               <span className="truncate text-sm text-muted">{note.body}</span>
             </button>
           </li>
