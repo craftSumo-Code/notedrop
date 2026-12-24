@@ -36,6 +36,13 @@ const api: Api = {
   },
   agents: {
     list: () => ipcRenderer.invoke('agents:list')
+  },
+  requests: {
+    list: () => ipcRenderer.invoke('requests:list'),
+    create: (noteId, line, original, prompt) =>
+      ipcRenderer.invoke('requests:create', noteId, line, original, prompt),
+    update: (id, prompt) => ipcRenderer.invoke('requests:update', id, prompt),
+    remove: (id) => ipcRenderer.invoke('requests:remove', id)
   }
 }
 

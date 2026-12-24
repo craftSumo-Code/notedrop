@@ -8,6 +8,25 @@ export type Agent = {
   updatedAt: number
 }
 
+export type RequestStatus = 'draft' | 'working' | 'review' | 'accepted' | 'discarded'
+
+export type AgentRequest = {
+  id: string
+  noteId: string
+  agentId: string | null
+  agentName: string
+  prompt: string
+  line: number
+  original: string
+  result: string | null
+  status: RequestStatus
+  startedAt: number | null
+  durationMs: number | null
+  finishedAt: number | null
+  createdAt: number
+  updatedAt: number
+}
+
 export const noteStatuses = ['none', 'active', 'onHold', 'completed', 'dropped'] as const
 export type NoteStatus = (typeof noteStatuses)[number]
 
@@ -87,5 +106,16 @@ export type Api = {
   }
   agents: {
     list: () => Promise<Agent[]>
+  }
+  requests: {
+    list: () => Promise<AgentRequest[]>
+    create: (
+      noteId: string,
+      line: number,
+      original: string,
+      prompt: string
+    ) => Promise<AgentRequest>
+    update: (id: string, prompt: string) => Promise<AgentRequest>
+    remove: (id: string) => Promise<void>
   }
 }

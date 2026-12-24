@@ -37,4 +37,21 @@ CREATE TABLE IF NOT EXISTS agents (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS requests (
+  id TEXT PRIMARY KEY,
+  note_id TEXT NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  agent_id TEXT REFERENCES agents(id) ON DELETE SET NULL,
+  agent_name TEXT NOT NULL,
+  prompt TEXT NOT NULL,
+  line INTEGER NOT NULL,
+  original TEXT NOT NULL,
+  result TEXT,
+  status TEXT NOT NULL DEFAULT 'draft'
+    CHECK (status IN ('draft', 'working', 'review', 'accepted', 'discarded')),
+  started_at INTEGER,
+  duration_ms INTEGER,
+  finished_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 `

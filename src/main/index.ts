@@ -24,11 +24,26 @@ import {
   moveNotebook
 } from './db/notebooks'
 import { createTag, listTags, tagNote, untagNote } from './db/tags'
+import { createRequest, listRequests, removeRequest, updateRequest } from './db/requests'
 import type { NoteChanges, NoteStatus } from '../shared/types'
 
 // Tests pass their own database; keep their window state (localStorage) next to it
 if (process.env['NOTEDROP_DB']) {
   app.setPath('userData', join(dirname(process.env['NOTEDROP_DB']), 'user-data'))
+}
+
+function stringArg(value: unknown, name: string): string {
+  if (typeof value !== 'string') {
+    throw new Error(`Argumento no válido: ${name}`)
+  }
+  return value
+}
+
+function numberArg(value: unknown, name: string): number {
+  if (typeof value !== 'number') {
+    throw new Error(`Argumento no válido: ${name}`)
+  }
+  return value
 }
 
 // Same as --color-bg in each theme: the window paints it before the page does
@@ -143,6 +158,22 @@ app.whenReady().then(() => {
   ipcMain.handle('trash:list', () => listTrash(db))
   ipcMain.handle('trash:empty', () => emptyTrash(db))
   ipcMain.handle('agents:list', () => listAgents(db))
+  ipcMain.handle('requests:list', () => listRequests(db))
+  ipcMain.handle(
+    'requests:create',
+    (_event, noteId: unknown, line: unknown, original: unknown, prompt: unknown) =>
+      createRequest(
+        db,
+        stringArg(noteId, 'nota'),
+        numberArg(line, 'línea'),
+        stringArg(original, 'párrafo'),
+        stringArg(prompt, 'pedido')
+      )
+  )
+  ipcMain.handle('requests:update', (_event, id: unknown, prompt: unknown) =>
+    updateRequest(db, stringArg(id, 'id'), stringArg(prompt, 'pedido'))
+  )
+  ipcMain.handle('requests:remove', (_event, id: unknown) => removeRequest(db, stringArg(id, 'id')))
   app.on('will-quit', () => db.close())
 
   nativeTheme.on('updated', () => {

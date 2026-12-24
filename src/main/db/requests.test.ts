@@ -1,0 +1,224 @@
+import { mkdtempSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type Database from 'better-sqlite3'
+import { openDatabase } from './index'
+import { listAgents } from './agents'
+import { emptyTrash, listNotes, restoreNote, trashNote } from './notes'
+import { createRequest, listRequests, removeRequest, updateRequest } from './requests'
+
+const NOW = 1_800_000_000_000
+
+function noteId(db: Database.Database, title: string): string {
+  const found = listNotes(db).find((n) => n.title === title)
+  if (!found) throw new Error(`Falta ${title}`)
+  return found.id
+}
+
+function agentId(db: Database.Database, name: string): string {
+  const found = listAgents(db).find((agent) => agent.name === name)
+  if (!found) throw new Error(`Falta ${name}`)
+  return found.id
+}
+
+describe('pedidos', () => {
+  let db: Database.Database
+  let note: string
+
+  beforeEach(() => {
+    db = openDatabase(':memory:', NOW)
+    note = noteId(db, 'Checklist de deploy')
+  })
+
+  afterEach(() => {
+    db.close()
+  })
+
+  it('empieza sin pedidos', () => {
+    expect(listRequests(db)).toEqual([])
+  })
+
+  it('crea un borrador con su agente', () => {
+    const request = createRequest(db, note, 3, '  Un párrafo\ncon dos líneas', ' Resumí esto ', NOW)
+
+    expect(request).toEqual({
+      id: expect.any(String),
+      noteId: note,
+      agentId: agentId(db, 'Resumidor'),
+      agentName: 'Resumidor',
+      prompt: 'Resumí esto',
+      line: 3,
+      original: '  Un párrafo\ncon dos líneas',
+      result: null,
+      status: 'draft',
+      startedAt: null,
+      durationMs: null,
+      finishedAt: null,
+      createdAt: NOW,
+      updatedAt: NOW
+    })
+    expect(listRequests(db)).toEqual([request])
+  })
+
+  it.each([
+    ['Resumí esto', 'Resumidor'],
+    ['Corregí la ortografía', 'Corrector'],
+    ['Proponé tres criterios', 'Ideas'],
+    ['Pasalo a una checklist', 'Organizador']
+  ])('"%s" queda a nombre de %s', (prompt, name) => {
+    const request = createRequest(db, note, 1, 'Texto', prompt)
+
+    expect(request.agentName).toBe(name)
+    expect(request.agentId).toBe(agentId(db, name))
+  })
+
+  it('sin coincidencia queda a nombre de General', () => {
+    const request = createRequest(db, note, 1, 'Texto', 'Traducilo al inglés')
+
+    expect(request.agentName).toBe('General')
+    expect(request.agentId).toBeNull()
+  })
+
+  it('en un empate gana el agente creado primero', () => {
+    db.prepare('DELETE FROM agents').run()
+    const insert = db.prepare(
+      'INSERT INTO agents (id, name, instructions, created_at, updated_at) VALUES (?, ?, ?, ?, ?)'
+    )
+    insert.run('nuevo', 'Dos', 'Acortá.', NOW + 1, NOW + 1)
+    insert.run('viejo', 'Uno', 'Acortá.', NOW, NOW)
+
+    expect(createRequest(db, note, 1, 'Texto', 'acortalo').agentId).toBe('viejo')
+  })
+
+  it('lista los pedidos en orden de creación', () => {
+    const second = createRequest(db, note, 5, 'Dos', 'Resumí', NOW + 1)
+    const first = createRequest(db, note, 1, 'Uno', 'Resumí', NOW)
+    const third = createRequest(db, note, 9, 'Tres', 'Resumí', NOW + 1)
+
+    expect(listRequests(db)).toEqual([first, second, third])
+  })
+
+  it.each(['', '   \n\t'])('rechaza un pedido vacío al crear: %j', (prompt) => {
+    expect(() => createRequest(db, note, 1, 'Texto', prompt)).toThrow('Falta el pedido')
+    expect(listRequests(db)).toEqual([])
+  })
+
+  it.each(['', '  '])('rechaza un pedido vacío al editar: %j', (prompt) => {
+    const request = createRequest(db, note, 1, 'Texto', 'Resumí esto', NOW)
+
+    expect(() => updateRequest(db, request.id, prompt)).toThrow('Falta el pedido')
+    expect(listRequests(db)).toEqual([request])
+  })
+
+  it.each([0, -1, 1.5, Number.NaN])('rechaza la línea %s', (line) => {
+    expect(() => createRequest(db, note, line, 'Texto', 'Resumí')).toThrow('Línea no válida')
+    expect(listRequests(db)).toEqual([])
+  })
+
+  it('rechaza una nota que no existe', () => {
+    expect(() => createRequest(db, 'no-existe', 1, 'Texto', 'Resumí')).toThrow('Nota no encontrada')
+    expect(listRequests(db)).toEqual([])
+  })
+
+  it('rechaza una nota que está en la papelera, hasta que se restaura', () => {
+    trashNote(db, note)
+
+    expect(() => createRequest(db, note, 1, 'Texto', 'Resumí')).toThrow(
+      'La nota está en la papelera'
+    )
+    expect(listRequests(db)).toEqual([])
+
+    restoreNote(db, note)
+    expect(createRequest(db, note, 1, 'Texto', 'Resumí').noteId).toBe(note)
+  })
+
+  it('al editar vuelve a elegir el agente', () => {
+    const request = createRequest(db, note, 2, 'Texto', 'Resumí esto', NOW)
+
+    const updated = updateRequest(db, request.id, ' Corregí la ortografía ', NOW + 1_000)
+
+    expect(updated).toEqual({
+      ...request,
+      agentId: agentId(db, 'Corrector'),
+      agentName: 'Corrector',
+      prompt: 'Corregí la ortografía',
+      updatedAt: NOW + 1_000
+    })
+    expect(updateRequest(db, request.id, 'Traducilo').agentName).toBe('General')
+    expect(listRequests(db)).toHaveLength(1)
+  })
+
+  it('no edita un pedido que no existe', () => {
+    expect(() => updateRequest(db, 'no-existe', 'Resumí')).toThrow('Pedido no encontrado')
+  })
+
+  it('quita un pedido', () => {
+    const kept = createRequest(db, note, 1, 'Uno', 'Resumí', NOW)
+    const removed = createRequest(db, note, 3, 'Dos', 'Resumí', NOW + 1)
+
+    removeRequest(db, removed.id)
+
+    expect(listRequests(db)).toEqual([kept])
+    expect(() => removeRequest(db, removed.id)).toThrow('Pedido no encontrado')
+  })
+
+  it('los pedidos de una nota en la papelera se listan, se editan y se quitan', () => {
+    const request = createRequest(db, note, 1, 'Texto', 'Resumí esto')
+    trashNote(db, note)
+
+    expect(listRequests(db)).toEqual([request])
+    expect(updateRequest(db, request.id, 'Corregí').agentName).toBe('Corrector')
+    removeRequest(db, request.id)
+    expect(listRequests(db)).toEqual([])
+  })
+
+  it('si se borra el agente, el pedido conserva su nombre', () => {
+    const request = createRequest(db, note, 1, 'Texto', 'Resumí esto')
+
+    db.prepare('DELETE FROM agents WHERE id = ?').run(request.agentId)
+
+    expect(listRequests(db)).toEqual([{ ...request, agentId: null }])
+  })
+
+  it('vaciar la papelera borra los pedidos de esas notas y no los demás', () => {
+    const other = noteId(db, 'Lecturas pendientes')
+    createRequest(db, note, 1, 'Uno', 'Resumí')
+    createRequest(db, note, 3, 'Dos', 'Corregí')
+    const kept = createRequest(db, other, 1, 'Tres', 'Resumí')
+    trashNote(db, note)
+
+    expect(emptyTrash(db)).toBe(1)
+    expect(listRequests(db)).toEqual([kept])
+  })
+})
+
+describe('pedidos en una base que ya existe', () => {
+  let dir: string
+  let path: string
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'notedrop-'))
+    path = join(dir, 'requests.db')
+  })
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('crea la tabla al abrir y guarda los pedidos entre aperturas', () => {
+    const old = openDatabase(path, NOW)
+    old.exec('DROP TABLE requests')
+    old.close()
+
+    const first = openDatabase(path, NOW)
+    const request = createRequest(first, noteId(first, 'Checklist de deploy'), 1, 'Uno', 'Resumí')
+    first.close()
+
+    const db = openDatabase(path, NOW + 1_000)
+    const requests = listRequests(db)
+    db.close()
+
+    expect(requests).toEqual([request])
+  })
+})
