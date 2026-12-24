@@ -12,6 +12,7 @@ import type { Icon } from '@phosphor-icons/react'
 import type { Notebook, Tag } from '../../../shared/types'
 import { childrenOf } from '../lib/notebooks'
 import { notebookIcon } from '../lib/notebookIcons'
+import type { SidebarSections } from '../lib/sidebarSections'
 import ContextMenu from './ContextMenu'
 import MoveNotebookDialog from './MoveNotebookDialog'
 import NewNotebookDialog from './NewNotebookDialog'
@@ -280,6 +281,8 @@ type Props = {
   tags: Tag[]
   counts: Record<string, number>
   selected: string
+  openState: SidebarSections
+  onOpenStateChange: React.Dispatch<React.SetStateAction<SidebarSections>>
   onSelect: (key: string) => void
   onCreateNotebook: (
     name: string,
@@ -296,31 +299,36 @@ export default function Sidebar({
   tags,
   counts,
   selected,
+  openState,
+  onOpenStateChange,
   onSelect,
   onCreateNotebook,
   onMoveNotebook,
   onCreateTag
 }: Props): React.JSX.Element {
   const [adding, setAdding] = useState<Adding>(null)
-  const [open, setOpen] = useState<Set<string>>(new Set())
   const [root, setRoot] = useState<string | null>(null)
-  const [statusOpen, setStatusOpen] = useState(true)
-  const [tagsOpen, setTagsOpen] = useState(true)
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
   const [moving, setMoving] = useState<string | null>(null)
   const path = pathTo(notebooks, root)
   const current = path[path.length - 1]
+  const open = new Set(openState.expanded)
 
   const toggle = (id: string): void => {
-    setOpen((list) => {
-      const next = new Set(list)
-      if (next.has(id)) {
-        next.delete(id)
-      } else {
-        next.add(id)
-      }
-      return next
-    })
+    onOpenStateChange((state) => ({
+      ...state,
+      expanded: state.expanded.includes(id)
+        ? state.expanded.filter((other) => other !== id)
+        : [...state.expanded, id]
+    }))
+  }
+
+  const toggleSection = (section: 'notebooks' | 'status' | 'tags'): void => {
+    onOpenStateChange((state) => ({ ...state, [section]: !state[section] }))
+  }
+
+  const showSection = (section: 'notebooks' | 'status' | 'tags'): void => {
+    onOpenStateChange((state) => ({ ...state, [section]: true }))
   }
 
   const enter = (id: string): void => {
@@ -331,7 +339,19 @@ export default function Sidebar({
   const createTag = async (name: string): Promise<boolean> => {
     const created = await onCreateTag(name)
     if (created) {
-      setTagsOpen(true)
+      showSection('tags')
+    }
+    return created
+  }
+
+  const createNotebook = async (
+    name: string,
+    parentId?: string,
+    templateId?: string
+  ): Promise<boolean> => {
+    const created = await onCreateNotebook(name, parentId, templateId, () => showSection('tags'))
+    if (created) {
+      showSection('notebooks')
     }
     return created
   }
@@ -340,7 +360,11 @@ export default function Sidebar({
     const moved = await onMoveNotebook(id, parentId)
     if (moved && parentId) {
       // Show the notebook in its new place
-      setOpen((list) => new Set([...list, ...pathTo(notebooks, parentId).map((nb) => nb.id)]))
+      const parents = pathTo(notebooks, parentId).map((nb) => nb.id)
+      onOpenStateChange((state) => ({
+        ...state,
+        expanded: [...new Set([...state.expanded, ...parents])]
+      }))
     }
     return moved
   }
@@ -385,22 +409,25 @@ export default function Sidebar({
         title="Notebooks"
         addTitle={current ? `Nuevo notebook en ${current.name}` : 'Nuevo notebook'}
         onAdd={() => setAdding({ kind: 'notebook', parentId: current?.id ?? null })}
+        open={openState.notebooks}
+        onToggle={() => toggleSection('notebooks')}
       />
-      {childrenOf(notebooks, current?.id ?? null).map((nb) => (
-        <NotebookNode
-          key={nb.id}
-          notebook={nb}
-          notebooks={notebooks}
-          depth={0}
-          counts={counts}
-          selected={selected}
-          open={open}
-          onToggle={toggle}
-          onSelect={onSelect}
-          onEnter={enter}
-          onMenu={(id, position) => setMenu({ id, ...position })}
-        />
-      ))}
+      {openState.notebooks &&
+        childrenOf(notebooks, current?.id ?? null).map((nb) => (
+          <NotebookNode
+            key={nb.id}
+            notebook={nb}
+            notebooks={notebooks}
+            depth={0}
+            counts={counts}
+            selected={selected}
+            open={open}
+            onToggle={toggle}
+            onSelect={onSelect}
+            onEnter={enter}
+            onMenu={(id, position) => setMenu({ id, ...position })}
+          />
+        ))}
       {menu && menuNotebook && (
         <div>
           <ContextMenu
@@ -412,8 +439,8 @@ export default function Sidebar({
         </div>
       )}
 
-      <Section title="Estado" open={statusOpen} onToggle={() => setStatusOpen((v) => !v)} />
-      {statusOpen &&
+      <Section title="Estado" open={openState.status} onToggle={() => toggleSection('status')} />
+      {openState.status &&
         listedStatuses.map((status) => (
           <Item
             key={status}
@@ -429,8 +456,8 @@ export default function Sidebar({
         title="Etiquetas"
         addTitle="Nueva etiqueta"
         onAdd={() => setAdding({ kind: 'tag' })}
-        open={tagsOpen}
-        onToggle={() => setTagsOpen((v) => !v)}
+        open={openState.tags}
+        onToggle={() => toggleSection('tags')}
       />
       {adding?.kind === 'tag' && (
         <NameInput
@@ -439,7 +466,7 @@ export default function Sidebar({
           onClose={() => setAdding(null)}
         />
       )}
-      {tagsOpen &&
+      {openState.tags &&
         tags.map((t, i) => (
           <Item
             key={t.id}
@@ -476,7 +503,7 @@ export default function Sidebar({
         <NewNotebookDialog
           parentName={notebooks.find((nb) => nb.id === addingParentId)?.name}
           onCreate={(name, templateId) =>
-            onCreateNotebook(name, addingParentId ?? undefined, templateId, () => setTagsOpen(true))
+            createNotebook(name, addingParentId ?? undefined, templateId)
           }
           onClose={() => setAdding(null)}
         />

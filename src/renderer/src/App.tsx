@@ -4,6 +4,7 @@ import NoteList from './components/NoteList'
 import Editor from './components/Editor'
 import { countNotes } from './lib/counts'
 import { searchNotes } from './lib/search'
+import { loadSidebarSections, saveSidebarSections } from './lib/sidebarSections'
 import { nextSort, parseSort, sortNotes } from './lib/sort'
 import { back, forward, push, startHistory } from './lib/history'
 import type { History } from './lib/history'
@@ -145,6 +146,7 @@ function App(): React.JSX.Element {
   const [failed, setFailed] = useState(false)
   const [sidebarVisible, setSidebarVisible] = useState(savedVisible)
   const [expanded, setExpanded] = useState(false)
+  const [sidebarSections, setSidebarSections] = useState(loadSidebarSections)
   const [history, setHistory] = useState<History>(() => startHistory({ view: 'all', noteId: null }))
   const [sidebarWidth, setSidebarWidth] = useState(savedWidth)
   const [sort, setSort] = useState<Sort>(() => {
@@ -188,6 +190,10 @@ function App(): React.JSX.Element {
       // Visibility just won't be remembered
     }
   }, [sidebarVisible])
+
+  useEffect(() => {
+    saveSidebarSections(sidebarSections)
+  }, [sidebarSections])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
@@ -526,6 +532,8 @@ function App(): React.JSX.Element {
               tags={tags}
               counts={withSubtreeCounts(countNotes(notes), notebooks)}
               selected={selected}
+              openState={sidebarSections}
+              onOpenStateChange={setSidebarSections}
               onSelect={handleSelect}
               onCreateNotebook={handleCreateNotebook}
               onMoveNotebook={handleMoveNotebook}
