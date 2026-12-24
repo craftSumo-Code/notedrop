@@ -1,10 +1,6 @@
 import { useState } from 'react'
 import {
   ArrowCounterClockwiseIcon,
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  ArrowsInSimpleIcon,
-  ArrowsOutSimpleIcon,
   BookIcon,
   ClockIcon,
   NotePencilIcon,
@@ -27,17 +23,17 @@ import Tooltip from './Tooltip'
 import MarkdownEditor from './MarkdownEditor'
 import ContextMenu from './ContextMenu'
 import type { MenuEntry } from './ContextMenu'
+import { ExpandButton, NavButtons } from './ToolbarButtons'
+import type { NavProps } from './ToolbarButtons'
+import { iconBtn } from '../lib/iconButton'
 
-type View = 'editor' | 'preview' | 'split'
+export type ViewMode = 'editor' | 'preview' | 'split'
 
-const views: { id: View; label: string; icon: Icon }[] = [
+const views: { id: ViewMode; label: string; icon: Icon }[] = [
   { id: 'editor', label: 'Editor', icon: PencilSimpleIcon },
   { id: 'split', label: 'Dividido', icon: ColumnsIcon },
   { id: 'preview', label: 'Vista previa', icon: EyeIcon }
 ]
-
-const iconBtn =
-  'flex size-8 items-center justify-center rounded-md text-muted hover:bg-row-hover hover:text-fg active:bg-row-active focus-visible:outline-2 focus-visible:outline-focus'
 
 type MenuKind = 'notebook' | 'tag' | 'more' | 'status'
 
@@ -91,8 +87,10 @@ function Menu({ items, selectedId, onPick }: MenuProps): React.JSX.Element {
   )
 }
 
-type Props = {
+type Props = NavProps & {
   note: Note | undefined
+  view: ViewMode
+  onViewChange: (view: ViewMode) => void
   notebooks: Notebook[]
   tags: Tag[]
   onChange: (changes: Partial<NoteChanges>) => void
@@ -106,14 +104,12 @@ type Props = {
   onSetStatus: (status: NoteStatus) => void
   expanded: boolean
   onToggleExpand: () => void
-  canBack: boolean
-  canForward: boolean
-  onBack: () => void
-  onForward: () => void
 }
 
 export default function Editor({
   note,
+  view,
+  onViewChange,
   notebooks,
   tags,
   onChange,
@@ -132,7 +128,6 @@ export default function Editor({
   onBack,
   onForward
 }: Props): React.JSX.Element {
-  const [view, setView] = useState<View>('editor')
   const [menu, setMenu] = useState<{ noteId: string; kind: MenuKind } | null>(null)
 
   if (!note) {
@@ -179,42 +174,13 @@ export default function Editor({
         }`}
       >
         <div className="flex items-center gap-1 justify-self-start">
-          <Tooltip
-            label={expanded ? 'Contraer editor' : 'Expandir editor'}
-            shortcut="Mod+Shift+F"
-            align="start"
-          >
-            <button
-              className={iconBtn}
-              aria-label="Expandir editor"
-              aria-pressed={expanded}
-              onClick={onToggleExpand}
-            >
-              {expanded ? <ArrowsInSimpleIcon size={20} /> : <ArrowsOutSimpleIcon size={20} />}
-            </button>
-          </Tooltip>
-          <Tooltip label="Atrás" shortcut="Mod+[">
-            <button
-              className={`${iconBtn} disabled:pointer-events-none disabled:opacity-40`}
-              id="nav-back"
-              aria-label="Atrás"
-              disabled={!canBack}
-              onClick={onBack}
-            >
-              <ArrowLeftIcon size={20} />
-            </button>
-          </Tooltip>
-          <Tooltip label="Adelante" shortcut="Mod+]">
-            <button
-              className={`${iconBtn} disabled:pointer-events-none disabled:opacity-40`}
-              id="nav-forward"
-              aria-label="Adelante"
-              disabled={!canForward}
-              onClick={onForward}
-            >
-              <ArrowRightIcon size={20} />
-            </button>
-          </Tooltip>
+          <ExpandButton expanded={expanded} onToggle={onToggleExpand} />
+          <NavButtons
+            canBack={canBack}
+            canForward={canForward}
+            onBack={onBack}
+            onForward={onForward}
+          />
         </div>
 
         <div className="flex h-button shrink-0 rounded-lg border border-border">
@@ -222,7 +188,7 @@ export default function Editor({
             <Tooltip key={v.id} label={v.label}>
               <button
                 aria-label={v.label}
-                onClick={() => setView(v.id)}
+                onClick={() => onViewChange(v.id)}
                 data-selected={view === v.id}
                 className="flex w-11 items-center justify-center rounded-md text-muted hover:text-fg
                 data-[selected=true]:bg-row-selected data-[selected=true]:text-row-selected-fg

@@ -82,14 +82,23 @@ type SectionProps = {
   title: string
   addTitle?: string
   onAdd?: () => void
+  extra?: React.ReactNode
   open?: boolean
   onToggle?: () => void
 }
 
-function Section({ title, addTitle, onAdd, open, onToggle }: SectionProps): React.JSX.Element {
+function Section({
+  title,
+  addTitle,
+  onAdd,
+  extra,
+  open,
+  onToggle
+}: SectionProps): React.JSX.Element {
   return (
     <div className="flex h-row items-center pr-4 pl-[17px] text-13 text-faint">
       <span className="flex-1">{title}</span>
+      {extra && <span className="mr-1.5 flex">{extra}</span>}
       {onAdd && (
         <button
           type="button"
@@ -289,6 +298,7 @@ type Props = {
   ) => Promise<boolean>
   onMoveNotebook: (id: string, parentId: string | null) => Promise<boolean>
   onCreateTag: (name: string) => Promise<boolean>
+  agentsButton: React.ReactNode
 }
 
 export default function Sidebar({
@@ -299,7 +309,8 @@ export default function Sidebar({
   onSelect,
   onCreateNotebook,
   onMoveNotebook,
-  onCreateTag
+  onCreateTag,
+  agentsButton
 }: Props): React.JSX.Element {
   const [adding, setAdding] = useState<Adding>(null)
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -385,6 +396,7 @@ export default function Sidebar({
         title="Notebooks"
         addTitle={current ? `Nuevo notebook en ${current.name}` : 'Nuevo notebook'}
         onAdd={() => setAdding({ kind: 'notebook', parentId: current?.id ?? null })}
+        extra={agentsButton}
       />
       {childrenOf(notebooks, current?.id ?? null).map((nb) => (
         <NotebookNode

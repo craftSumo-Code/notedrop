@@ -30,6 +30,13 @@
   --color-row-selected: #062f4b;
   --color-row-selected-fg: #5ba9e1;
 
+  /* Agentes (violeta) */
+  --color-agent-300: #a9adf0;
+  --color-agent-500: #5a5fb8;
+  --color-agent-700: #3d4389;
+  --color-agent-700-fg: #ffffff;
+  --color-agent-900: #1c2145;
+
   /* Botón primario */
   --color-btn: #2177b5;
   --color-btn-hover: #186195;
@@ -123,6 +130,12 @@
     --color-row-active: #d8e7e9;
     --color-row-selected: #e2ecea;
     --color-row-selected-fg: #1c669b;
+
+    --color-agent-300: #464b9f;
+    --color-agent-500: #5a5fb8;
+    --color-agent-700: #c9caee;
+    --color-agent-700-fg: #2a2e6b;
+    --color-agent-900: #dddbee;
 
     --color-btn: #2177b5;
     --color-btn-hover: #186195;

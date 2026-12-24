@@ -79,6 +79,14 @@ describe('contraste del tema', () => {
   it.each([
     ['oscuro', dark],
     ['claro', light]
+  ])('en %s el violeta de los agentes se lee', (_, theme) => {
+    expectReadable(theme, ['agent-300'], ['bg', 'surface', 'agent-900'])
+    expectReadable(theme, ['agent-700-fg'], ['agent-700'])
+  })
+
+  it.each([
+    ['oscuro', dark],
+    ['claro', light]
   ])('en %s el texto blanco del botón primario llega a 4,5:1', (_, theme) => {
     expectReadable({ ...theme, white: '#ffffff' }, ['white'], ['btn', 'btn-hover', 'btn-active'])
   })

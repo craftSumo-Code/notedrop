@@ -2,6 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import Sidebar from './components/Sidebar'
 import NoteList from './components/NoteList'
 import Editor from './components/Editor'
+import type { ViewMode } from './components/Editor'
+import AgentsPanel from './components/agents/AgentsPanel'
+import AgentsSidebar from './components/agents/AgentsSidebar'
+import RobotButton from './components/agents/RobotButton'
+import { agentViewFromKey, agentViewKey, countRequests, defaultAgentView } from './lib/agentViews'
 import { countNotes } from './lib/counts'
 import { searchNotes } from './lib/search'
 import { nextSort, parseSort, sortNotes } from './lib/sort'
@@ -9,7 +14,15 @@ import { back, forward, push, startHistory } from './lib/history'
 import type { History } from './lib/history'
 import type { Sort, SortField } from './lib/sort'
 import { subtreeIds, withSubtreeCounts } from './lib/notebooks'
-import type { Note, NoteChanges, NoteStatus, Notebook, Tag } from '../../shared/types'
+import type {
+  Agent,
+  AgentRequest,
+  Note,
+  NoteChanges,
+  NoteStatus,
+  Notebook,
+  Tag
+} from '../../shared/types'
 import { statusFromKey, statusLabels } from './lib/status'
 
 const SAVE_DELAY = 500
@@ -139,6 +152,9 @@ function App(): React.JSX.Element {
   const [notes, setNotes] = useState<Note[]>([])
   const [notebooks, setNotebooks] = useState<Notebook[]>([])
   const [tags, setTags] = useState<Tag[]>([])
+  const [agents, setAgents] = useState<Agent[]>([])
+  const [requests, setRequests] = useState<AgentRequest[]>([])
+  const [viewMode, setViewMode] = useState<ViewMode>('editor')
   const [selected, setSelected] = useState('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -180,6 +196,8 @@ function App(): React.JSX.Element {
   const viewNotes = notesIn(notes, selected, notebooks, selectedNotebook, selectedTag)
   const visibleNotes = sortNotes(searchNotes(viewNotes, query), sort)
   const selectedNote = visibleNotes.find((n) => n.id === selectedId)
+  const agentView = agentViewFromKey(selected)
+  const pendingRequests = countRequests(requests, notes)
 
   useEffect(() => {
     try {
@@ -214,15 +232,19 @@ function App(): React.JSX.Element {
   useEffect(() => {
     const load = async (): Promise<void> => {
       try {
-        const [list, trash, books, tagList] = await Promise.all([
+        const [list, trash, books, tagList, agentList, requestList] = await Promise.all([
           window.api.notes.list(),
           window.api.trash.list(),
           window.api.notebooks.list(),
-          window.api.tags.list()
+          window.api.tags.list(),
+          window.api.agents.list(),
+          window.api.requests.list()
         ])
         setNotes([...list, ...trash])
         setNotebooks(books)
         setTags(tagList)
+        setAgents(agentList)
+        setRequests(requestList)
         setSelectedId(list[0]?.id ?? null)
         setHistory(startHistory({ view: 'all', noteId: list[0]?.id ?? null }))
       } catch {
@@ -273,6 +295,7 @@ function App(): React.JSX.Element {
 
   const handleCreate = async (): Promise<void> => {
     await save()
+    const view = agentView ? 'all' : selected
     let note = await window.api.notes.create(selectedNotebook?.id)
     if (selectedTag) {
       note = await window.api.notes.tag(note.id, selectedTag.id)
@@ -281,8 +304,9 @@ function App(): React.JSX.Element {
       note = await window.api.notes.favorite(note.id, true)
     }
     setNotes((list) => [note, ...list])
+    setSelected(view)
     setSelectedId(note.id)
-    setHistory((h) => push(h, { view: selected, noteId: note.id }))
+    setHistory((h) => push(h, { view, noteId: note.id }))
     setQuery('')
   }
 
@@ -291,9 +315,17 @@ function App(): React.JSX.Element {
     setQuery('')
     const notebook = notebooks.find((nb) => nb.id === key)
     const tag = tags.find((t) => t.id === key)
-    const noteId = sortNotes(notesIn(notes, key, notebooks, notebook, tag), sort)[0]?.id ?? null
+    const noteId = agentViewFromKey(key)
+      ? null
+      : (sortNotes(notesIn(notes, key, notebooks, notebook, tag), sort)[0]?.id ?? null)
     setSelectedId(noteId)
     setHistory((h) => push(h, { view: key, noteId }))
+  }
+
+  const handleOpenAgents = (): void => {
+    if (!agentView) {
+      handleSelect(agentViewKey(defaultAgentView(pendingRequests)))
+    }
   }
 
   const handleOpenNote = (id: string): void => {
@@ -504,6 +536,13 @@ function App(): React.JSX.Element {
     }
   }
 
+  const navigation = {
+    canBack,
+    canForward,
+    onBack: () => navigate('back'),
+    onForward: () => navigate('forward')
+  }
+
   return (
     <div className="flex h-full">
       {sidebarVisible && !expanded && (
@@ -523,12 +562,28 @@ function App(): React.JSX.Element {
               onCreateNotebook={handleCreateNotebook}
               onMoveNotebook={handleMoveNotebook}
               onCreateTag={handleCreateTag}
+              agentsButton={
+                <RobotButton
+                  pending={pendingRequests}
+                  open={agentView !== undefined}
+                  onClick={handleOpenAgents}
+                />
+              }
             />
           </div>
         </aside>
       )}
 
-      {!expanded && (
+      {!expanded && agentView && sidebarVisible && (
+        <AgentsSidebar
+          selected={agentView}
+          pending={pendingRequests}
+          agentCount={agents.length}
+          onSelect={(view) => handleSelect(agentViewKey(view))}
+        />
+      )}
+
+      {!expanded && !agentView && (
         <section className="w-75 shrink-0 border-r border-border">
           <NoteList
             title={titleOf(selected, selectedNotebook, selectedTag)}
@@ -552,9 +607,21 @@ function App(): React.JSX.Element {
           <div className="flex h-full items-center justify-center text-faint">
             No se pudieron cargar las notas
           </div>
+        ) : agentView ? (
+          <AgentsPanel
+            view={agentView}
+            expanded={expanded}
+            onToggleExpand={() => setExpanded((value) => !value)}
+            sidebarVisible={sidebarVisible}
+            onToggleSidebar={() => setSidebarVisible((visible) => !visible)}
+            onNewNote={handleCreate}
+            {...navigation}
+          />
         ) : (
           <Editor
             note={selectedNote}
+            view={viewMode}
+            onViewChange={setViewMode}
             notebooks={notebooks}
             tags={tags}
             onChange={handleChange}
@@ -568,10 +635,7 @@ function App(): React.JSX.Element {
             onSetStatus={handleSetStatus}
             expanded={expanded}
             onToggleExpand={() => setExpanded((value) => !value)}
-            canBack={canBack}
-            canForward={canForward}
-            onBack={() => navigate('back')}
-            onForward={() => navigate('forward')}
+            {...navigation}
           />
         )}
       </main>

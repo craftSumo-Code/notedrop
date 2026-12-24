@@ -37,4 +37,17 @@ describe('history', () => {
     const h = push(push(startHistory(a), b), c)
     expect(back(h, (id) => id !== 'b')?.entry).toEqual(a)
   })
+
+  it('recorre las vistas de agentes, que no tienen nota', () => {
+    const drafts = { view: 'agents:drafts', noteId: null }
+    const working = { view: 'agents:working', noteId: null }
+    const exists = (id: string | null): boolean => id === null || id !== 'b'
+    const h = push(push(push(startHistory(a), b), drafts), working)
+
+    expect(push(h, working)).toBe(h)
+    const prev = back(h, exists)
+    expect(prev?.entry).toEqual(drafts)
+    expect(back(prev!.history, exists)?.entry).toEqual(a)
+    expect(forward(prev!.history, exists)?.entry).toEqual(working)
+  })
 })
