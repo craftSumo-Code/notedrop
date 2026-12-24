@@ -17,6 +17,7 @@ const SIDEBAR_DEFAULT = 280
 const SIDEBAR_MIN = 200
 const SIDEBAR_MAX = 400
 const SIDEBAR_KEY = 'sidebarWidth'
+const SIDEBAR_VISIBLE_KEY = 'sidebarVisible'
 
 function clampWidth(width: number): number {
   return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(width)))
@@ -28,6 +29,14 @@ function savedWidth(): number {
     return value ? clampWidth(value) : SIDEBAR_DEFAULT
   } catch {
     return SIDEBAR_DEFAULT
+  }
+}
+
+function savedVisible(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_VISIBLE_KEY) !== 'false'
+  } catch {
+    return true
   }
 }
 
@@ -134,7 +143,7 @@ function App(): React.JSX.Element {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [failed, setFailed] = useState(false)
-  const [sidebarVisible, setSidebarVisible] = useState(true)
+  const [sidebarVisible, setSidebarVisible] = useState(savedVisible)
   const [expanded, setExpanded] = useState(false)
   const [history, setHistory] = useState<History>(() => startHistory({ view: 'all', noteId: null }))
   const [sidebarWidth, setSidebarWidth] = useState(savedWidth)
@@ -171,6 +180,14 @@ function App(): React.JSX.Element {
   const viewNotes = notesIn(notes, selected, notebooks, selectedNotebook, selectedTag)
   const visibleNotes = sortNotes(searchNotes(viewNotes, query), sort)
   const selectedNote = visibleNotes.find((n) => n.id === selectedId)
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_VISIBLE_KEY, String(sidebarVisible))
+    } catch {
+      // Visibility just won't be remembered
+    }
+  }, [sidebarVisible])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
