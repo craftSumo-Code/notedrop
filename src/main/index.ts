@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, clipboard, dialog, ipcMain } from 'electron'
+import { app, shell, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme } from 'electron'
 import { writeFile } from 'fs/promises'
 import { dirname, join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
@@ -30,6 +30,11 @@ if (process.env['NOTEDROP_DB']) {
   app.setPath('userData', join(dirname(process.env['NOTEDROP_DB']), 'user-data'))
 }
 
+// Same as --color-bg in each theme: the window paints it before the page does
+function windowBackground(): string {
+  return nativeTheme.shouldUseDarkColors ? '#00141a' : '#fdf6e3'
+}
+
 function createWindow(): void {
   // Create the browser window.
   const mainWindow = new BrowserWindow({
@@ -37,6 +42,7 @@ function createWindow(): void {
     minWidth: 1000,
     height: 800,
     show: false,
+    backgroundColor: windowBackground(),
     autoHideMenuBar: true,
     ...(process.platform === 'darwin'
       ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 12 } }
@@ -136,6 +142,12 @@ app.whenReady().then(() => {
   ipcMain.handle('trash:list', () => listTrash(db))
   ipcMain.handle('trash:empty', () => emptyTrash(db))
   app.on('will-quit', () => db.close())
+
+  nativeTheme.on('updated', () => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.setBackgroundColor(windowBackground())
+    }
+  })
 
   createWindow()
 

@@ -19,7 +19,11 @@ async function withEditor(run: (session: Session) => Promise<void>): Promise<voi
   let app: ElectronApplication | undefined
 
   try {
-    app = await _electron.launch({ args: ['.'], env: appEnv(join(dir, 'test.db')) })
+    app = await _electron.launch({
+      args: ['.'],
+      env: appEnv(join(dir, 'test.db')),
+      colorScheme: 'dark'
+    })
     const page = await app.firstWindow()
     const body = page.getByRole('textbox', { name: 'Texto de la nota', exact: true })
     await page.getByRole('button', { name: 'Nueva nota', exact: true }).click()
