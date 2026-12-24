@@ -281,7 +281,12 @@ type Props = {
   counts: Record<string, number>
   selected: string
   onSelect: (key: string) => void
-  onCreateNotebook: (name: string, parentId?: string, templateId?: string) => Promise<boolean>
+  onCreateNotebook: (
+    name: string,
+    parentId?: string,
+    templateId?: string,
+    onNewTags?: () => void
+  ) => Promise<boolean>
   onMoveNotebook: (id: string, parentId: string | null) => Promise<boolean>
   onCreateTag: (name: string) => Promise<boolean>
 }
@@ -471,7 +476,7 @@ export default function Sidebar({
         <NewNotebookDialog
           parentName={notebooks.find((nb) => nb.id === addingParentId)?.name}
           onCreate={(name, templateId) =>
-            onCreateNotebook(name, addingParentId ?? undefined, templateId)
+            onCreateNotebook(name, addingParentId ?? undefined, templateId, () => setTagsOpen(true))
           }
           onClose={() => setAdding(null)}
         />

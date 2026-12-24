@@ -140,9 +140,13 @@ test('con muchas etiquetas el sidebar usa una barra fina y las etiquetas se pued
       page.screenshot({ clip: { x: bar.x - 0.5, y: bar.y, width: 1, height: 1 } })
     await page.mouse.move(100, 300)
     const idle = await thumbColor()
-    await page.mouse.move(bar.x, bar.y)
-    await page.waitForTimeout(200)
-    expect((await thumbColor()).equals(idle)).toBe(false)
+    // macOS puede mandar un mouseleave con la posición del mouse real poco después de cada
+    // movimiento simulado y cancelar el hover: se captura sin esperar y se reintenta.
+    await expect(async () => {
+      await page.mouse.move(100, 300)
+      await page.mouse.move(bar.x, bar.y)
+      expect((await thumbColor()).equals(idle)).toBe(false)
+    }).toPass({ intervals: [100], timeout: 10_000 })
     await page.mouse.move(100, 300)
 
     // When: dos clics en el mismo punto del caret, Then: colapsa y vuelve a abrir sin correrse

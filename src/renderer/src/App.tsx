@@ -315,16 +315,18 @@ function App(): React.JSX.Element {
   const handleCreateNotebook = async (
     name: string,
     parentId?: string,
-    templateId?: string
+    templateId?: string,
+    onNewTags?: () => void
   ): Promise<boolean> => {
     try {
       if (templateId) {
         const created = await window.api.notebooks.createFromTemplate(name, templateId, parentId)
         setNotebooks((list) => [...list, ...created.notebooks])
-        setTags((list) => [
-          ...list,
-          ...created.tags.filter((tag) => !list.some((t) => t.id === tag.id))
-        ])
+        const newTags = created.tags.filter((tag) => !tags.some((t) => t.id === tag.id))
+        if (newTags.length > 0) {
+          setTags((list) => [...list, ...newTags])
+          onNewTags?.()
+        }
         return true
       }
       const notebook = await window.api.notebooks.create(name, parentId)
