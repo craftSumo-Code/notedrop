@@ -6,6 +6,7 @@ import {
   useRef,
   useState
 } from 'react'
+import { createPortal } from 'react-dom'
 import { history, historyKeymap, insertNewline, redo, standardKeymap } from '@codemirror/commands'
 import { Compartment, EditorState } from '@codemirror/state'
 import type { Extension } from '@codemirror/state'
@@ -15,6 +16,15 @@ import { externalChange, replaceText, textChange } from '../lib/editorText'
 import { continueList } from '../lib/lists'
 import { applyCommand, filterCommands, slashQuery } from '../lib/slash'
 import type { SlashCommand } from '../lib/slash'
+import RequestBox from './agents/RequestBox'
+import {
+  closeBox,
+  configureRequests,
+  openBlock,
+  paragraphRequests,
+  requestsField
+} from './agents/paragraphRequests'
+import type { OpenBox } from './agents/paragraphRequests'
 
 type Slash = { start: number; query: string; active: number; top: number; left: number }
 
@@ -23,16 +33,31 @@ export type MarkdownEditorHandle = {
   replaceText: (text: string) => void
 }
 
+export type ParagraphRequests = {
+  /** False for a note in the trash. */
+  enabled: boolean
+  /** Text of the paragraphs that already have a request. */
+  taken: string[]
+  onCreate: (line: number, original: string, prompt: string) => Promise<void>
+}
+
 type Props = {
   defaultValue: string
   onChange: (body: string) => void
+  requests: ParagraphRequests
   ref?: React.Ref<MarkdownEditorHandle>
 }
 
 const theme = EditorView.theme({
   '&': { flex: '1', minHeight: '0' },
   '&.cm-focused': { outline: 'none' },
-  '.cm-scroller': { fontFamily: 'inherit', lineHeight: 'inherit', overflow: 'auto' },
+  '.cm-scroller': {
+    fontFamily: 'inherit',
+    lineHeight: 'inherit',
+    overflow: 'auto',
+    // Room for the "+" of the paragraphs and for their highlight, which sticks out 14px
+    padding: '0 14px 0 52px'
+  },
   '.cm-content': {
     minHeight: '100%',
     padding: '0',
@@ -63,8 +88,13 @@ function edit(view: EditorView, result: { text: string; caret: number }, userEve
   })
 }
 
-/** Markdown editor with a "/" command menu under the caret. */
-export default function MarkdownEditor({ defaultValue, onChange, ref }: Props): React.JSX.Element {
+/** Markdown editor with a "/" command menu under the caret and a "+" beside each paragraph. */
+export default function MarkdownEditor({
+  defaultValue,
+  onChange,
+  requests,
+  ref
+}: Props): React.JSX.Element {
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
   const onChangeRef = useRef(onChange)
@@ -74,6 +104,8 @@ export default function MarkdownEditor({ defaultValue, onChange, ref }: Props): 
   const commands = slash ? filterCommands(slash.query) : []
   const active = slash ? Math.min(slash.active, commands.length - 1) : -1
   const activeId = commands[active] ? `slash-${commands[active].id}` : undefined
+  const [box, setBox] = useState<OpenBox | null>(null)
+  const takenKey = JSON.stringify(requests.taken)
 
   // The ref is read by the editor's key handler, which can run before React renders again
   const setSlash = useCallback((next: Slash | null): void => {
@@ -94,6 +126,27 @@ export default function MarkdownEditor({ defaultValue, onChange, ref }: Props): 
     },
     [setSlash]
   )
+
+  const cancelRequest = (): void => {
+    const view = viewRef.current
+    view?.dispatch({ effects: closeBox.of(null) })
+    view?.focus()
+  }
+
+  const addRequest = async (host: HTMLElement, prompt: string): Promise<void> => {
+    const view = viewRef.current
+    const block = view && openBlock(view.state)
+    if (!view || !block) return
+    await requests.onCreate(block.line, block.text, prompt)
+    if (viewRef.current !== view) return
+    if (view.state.field(requestsField).open?.host === host) {
+      view.dispatch({ effects: closeBox.of(null) })
+    }
+    // Unless the focus already moved somewhere else while saving
+    if (document.activeElement === document.body || host.contains(document.activeElement)) {
+      view.focus()
+    }
+  }
 
   useImperativeHandle(
     ref,
@@ -190,7 +243,10 @@ export default function MarkdownEditor({ defaultValue, onChange, ref }: Props): 
             autocorrect: 'on'
           }),
           menuAttributes.of(menuState(undefined)),
-          EditorView.updateListener.of(({ view, docChanged, transactions }) => {
+          paragraphRequests,
+          EditorView.updateListener.of(({ view, state, startState, docChanged, transactions }) => {
+            const { open } = state.field(requestsField)
+            if (open?.host !== startState.field(requestsField).open?.host) setBox(open)
             if (!docChanged) return
             if (transactions.some((tr) => tr.annotation(externalChange))) {
               setSlash(null)
@@ -208,20 +264,36 @@ export default function MarkdownEditor({ defaultValue, onChange, ref }: Props): 
     return () => {
       viewRef.current = null
       view.destroy()
+      setBox(null)
     }
   }, [initialValue, run, setSlash])
+
+  useLayoutEffect(() => {
+    const config = { enabled: requests.enabled, taken: new Set<string>(JSON.parse(takenKey)) }
+    viewRef.current?.dispatch({ effects: configureRequests.of(config) })
+  }, [initialValue, requests.enabled, takenKey])
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: menuAttributes.reconfigure(menuState(activeId)) })
   }, [activeId])
 
   return (
-    <div className="relative h-full">
+    // It also takes part of the side padding of the column, so the margins cost the text less
+    <div className="relative -mr-1.5 -ml-3 h-full">
       {/* Size containment keeps a long text from stretching the grid row of the split view */}
       <div
         ref={hostRef}
         className="flex h-full min-h-[60vh] flex-col font-mono text-13 leading-[21px] text-fg [contain:size]"
       />
+      {box &&
+        createPortal(
+          <RequestBox
+            onSubmit={(prompt) => addRequest(box.host, prompt)}
+            onCancel={cancelRequest}
+            onRender={() => viewRef.current?.requestMeasure()}
+          />,
+          box.host
+        )}
       {slash && commands.length > 0 && (
         <div
           style={{ top: slash.top, left: slash.left }}

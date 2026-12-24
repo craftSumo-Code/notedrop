@@ -87,6 +87,14 @@ describe('contraste del tema', () => {
   it.each([
     ['oscuro', dark],
     ['claro', light]
+  ])('en %s el párrafo resaltado y la caja del pedido se leen', (_, theme) => {
+    expectReadable(theme, ['strong'], ['bg', 'surface', 'accent-900'])
+    expectReadable(theme, ['agent-500-fg'], ['agent-500'])
+  })
+
+  it.each([
+    ['oscuro', dark],
+    ['claro', light]
   ])('en %s el texto blanco del botón primario llega a 4,5:1', (_, theme) => {
     expectReadable({ ...theme, white: '#ffffff' }, ['white'], ['btn', 'btn-hover', 'btn-active'])
   })

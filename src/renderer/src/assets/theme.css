@@ -6,6 +6,7 @@
   --color-border: #073541;
 
   /* Texto */
+  --color-strong: #dfe6e6;
   --color-fg: #adb8b8;
   --color-muted: #839495;
   --color-faint: #586e74;
@@ -32,7 +33,9 @@
 
   /* Agentes (violeta) */
   --color-agent-300: #a9adf0;
+  --color-agent-400: #7f84dc;
   --color-agent-500: #5a5fb8;
+  --color-agent-500-fg: #ffffff;
   --color-agent-700: #3d4389;
   --color-agent-700-fg: #ffffff;
   --color-agent-900: #1c2145;
@@ -41,6 +44,7 @@
   --color-btn: #2177b5;
   --color-btn-hover: #186195;
   --color-btn-active: #0c456e;
+  --color-btn-outline: #0c456e;
 
   /* Foco (navegación con teclado) */
   --color-focus: #3d99db;
@@ -110,6 +114,7 @@
     --color-selected: #ddd6c1;
     --color-border: #ddd6c1;
 
+    --color-strong: #073642;
     --color-fg: #51656c;
     --color-muted: #556970;
     --color-faint: #657b83;
@@ -132,7 +137,9 @@
     --color-row-selected-fg: #1c669b;
 
     --color-agent-300: #464b9f;
+    --color-agent-400: #5a5fb8;
     --color-agent-500: #5a5fb8;
+    --color-agent-500-fg: #ffffff;
     --color-agent-700: #c9caee;
     --color-agent-700-fg: #2a2e6b;
     --color-agent-900: #dddbee;
@@ -140,6 +147,7 @@
     --color-btn: #2177b5;
     --color-btn-hover: #186195;
     --color-btn-active: #0c456e;
+    --color-btn-outline: #c2bba5;
 
     --color-focus: #1e6da5;
 

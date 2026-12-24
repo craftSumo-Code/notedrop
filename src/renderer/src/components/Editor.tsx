@@ -14,7 +14,14 @@ import {
 } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import { noteStatuses } from '../../../shared/types'
-import type { Note, NoteChanges, NoteStatus, Notebook, Tag } from '../../../shared/types'
+import type {
+  AgentRequest,
+  Note,
+  NoteChanges,
+  NoteStatus,
+  Notebook,
+  Tag
+} from '../../../shared/types'
 import { statusLabels } from '../lib/status'
 import StatusIcon from './StatusIcon'
 import { formatDate } from '../lib/formatDate'
@@ -93,6 +100,8 @@ type Props = NavProps & {
   onViewChange: (view: ViewMode) => void
   notebooks: Notebook[]
   tags: Tag[]
+  requests: AgentRequest[]
+  onCreateRequest: (noteId: string, line: number, original: string, prompt: string) => Promise<void>
   onChange: (changes: Partial<NoteChanges>) => void
   onMove: (notebookId: string) => void
   onAddTag: (tagId: string) => void
@@ -112,6 +121,8 @@ export default function Editor({
   onViewChange,
   notebooks,
   tags,
+  requests,
+  onCreateRequest,
   onChange,
   onMove,
   onAddTag,
@@ -165,6 +176,9 @@ export default function Editor({
     }
   ]
   const available = tags.filter((t) => !note.tags.some((nt) => nt.id === t.id))
+  const requested = requests
+    .filter((r) => r.noteId === note.id && r.status !== 'accepted' && r.status !== 'discarded')
+    .map((r) => r.original)
 
   return (
     <div className="flex h-full flex-col">
@@ -356,6 +370,12 @@ export default function Editor({
               key={`body-${note.id}`}
               defaultValue={note.body}
               onChange={(body) => onChange({ body })}
+              requests={{
+                enabled: note.deletedAt === null,
+                taken: requested,
+                onCreate: (line, original, prompt) =>
+                  onCreateRequest(note.id, line, original, prompt)
+              }}
             />
           )}
           {view !== 'editor' && (

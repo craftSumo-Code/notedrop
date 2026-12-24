@@ -448,6 +448,21 @@ function App(): React.JSX.Element {
     }
   }
 
+  const handleCreateRequest = async (
+    noteId: string,
+    line: number,
+    original: string,
+    prompt: string
+  ): Promise<void> => {
+    const created = await window.api.requests.create(noteId, line, original, prompt)
+    try {
+      setRequests(await window.api.requests.list())
+    } catch {
+      // It was saved: failing to reload must not be reported as a failure to save
+      setRequests((list) => [...list, created])
+    }
+  }
+
   const handleDuplicate = async (): Promise<void> => {
     if (!selectedNote) {
       return
@@ -624,6 +639,8 @@ function App(): React.JSX.Element {
             onViewChange={setViewMode}
             notebooks={notebooks}
             tags={tags}
+            requests={requests}
+            onCreateRequest={handleCreateRequest}
             onChange={handleChange}
             onMove={handleMove}
             onAddTag={handleAddTag}
