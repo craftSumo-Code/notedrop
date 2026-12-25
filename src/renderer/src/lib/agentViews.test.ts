@@ -4,6 +4,12 @@ import {
   agentViewFromKey,
   agentViewKey,
   agentViews,
+  badgeLabel,
+  isSummarizing,
+  noteBadges,
+  summarizes,
+  workingText,
+  workingTitle,
   countRequests,
   defaultAgentView,
   draftsByNote,
@@ -212,5 +218,64 @@ describe('pedidos agrupados por nota', () => {
     expect([...toggled(folded, 'a')]).toEqual([])
     expect([...none]).toEqual([])
     expect([...folded]).toEqual(['a'])
+  })
+})
+
+describe('lo que dice cada nota en la lista', () => {
+  const notes = [note('a'), note('b'), note('c'), note('d', 1)]
+
+  it('muestra un solo estado: trabajando antes que para revisar y que borrador', () => {
+    const badges = noteBadges(
+      [
+        request('a', 'draft'),
+        request('a', 'review'),
+        request('a', 'working'),
+        request('b', 'draft'),
+        request('b', 'review'),
+        request('c', 'draft'),
+        request('c', 'draft'),
+        request('d', 'working')
+      ],
+      notes
+    )
+
+    expect(Object.fromEntries([...badges].map(([id, badge]) => [id, badgeLabel(badge)]))).toEqual({
+      a: '1 trabajando',
+      b: '1 para revisar',
+      c: '2 en borrador'
+    })
+  })
+
+  it('el robot escribe renglones solo cuando hay un resumen en curso', () => {
+    const summary = { ...request('a', 'working'), agentName: 'Resumidor' }
+
+    expect(summarizes('Resumidor')).toBe(true)
+    expect(['Corrector', 'Ideas', 'Organizador', 'General'].some(summarizes)).toBe(false)
+    expect(isSummarizing([request('a', 'working'), summary], notes)).toBe(true)
+    expect(isSummarizing([request('a', 'working')], notes)).toBe(false)
+    expect(isSummarizing([{ ...summary, status: 'review' }], notes)).toBe(false)
+  })
+})
+
+describe('los textos de lo que está en curso', () => {
+  it.each([
+    ['Resumidor', 'resumiendo'],
+    ['Corrector', 'corrigiendo'],
+    ['Ideas', 'pensando ideas'],
+    ['Organizador', 'armando la checklist'],
+    ['General', 'trabajando'],
+    ['constructor', 'trabajando']
+  ])('%s está %s, con el tiempo que lleva', (agent, activity) => {
+    expect(workingText(agent, 1_000, 9_900)).toBe(`${activity}, 8 s`)
+  })
+
+  it('no cuenta tiempo negativo ni sin hora de inicio', () => {
+    expect(workingText('Ideas', 5_000, 1_000)).toBe('pensando ideas, 0 s')
+    expect(workingText('Ideas', null, 1_000)).toBe('pensando ideas, 0 s')
+  })
+
+  it('cuenta los agentes en singular y plural', () => {
+    expect(workingTitle(1)).toBe('1 agente trabajando')
+    expect(workingTitle(3)).toBe('3 agentes trabajando')
   })
 })

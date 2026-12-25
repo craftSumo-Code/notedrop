@@ -19,17 +19,21 @@ import type { SlashCommand } from '../lib/slash'
 import type { MarkReport } from '../lib/requestMarks'
 import RequestBox from './agents/RequestBox'
 import RequestRow from './agents/RequestRow'
+import LockedRequestRow from './agents/LockedRequestRow'
 import {
+  blocksHistory,
   closeBox,
   configureRequests,
   draftRows,
   editRequest,
+  lockedRows,
+  lockedSpans,
   markReports,
   openBlock,
   paragraphRequests,
   requestsField
 } from './agents/paragraphRequests'
-import type { DraftRow, NoteRequest, OpenBox } from './agents/paragraphRequests'
+import type { DraftRow, LockedRow, NoteRequest, OpenBox } from './agents/paragraphRequests'
 
 type Slash = { start: number; query: string; active: number; top: number; left: number }
 
@@ -50,7 +54,7 @@ export type ParagraphRequests = {
 
 type Props = {
   defaultValue: string
-  /** `marks` says where each draft ended up after the edit. */
+  /** `marks` says where each request ended up after the edit. */
   onChange: (body: string, marks: MarkReport[]) => void
   requests: ParagraphRequests
   ref?: React.Ref<MarkdownEditorHandle>
@@ -96,9 +100,13 @@ function edit(view: EditorView, result: { text: string; caret: number }, userEve
   })
 }
 
+function inLocked(state: EditorState, pos: number): boolean {
+  return lockedSpans(state).some((span) => pos >= span.from && pos <= span.to)
+}
+
 /**
  * Markdown editor with a "/" command menu under the caret, a "+" beside each paragraph and the
- * drafts of the note under theirs.
+ * requests of the note under theirs. The paragraphs of the sent ones can't be changed.
  */
 export default function MarkdownEditor({
   defaultValue,
@@ -116,11 +124,11 @@ export default function MarkdownEditor({
   const active = slash ? Math.min(slash.active, commands.length - 1) : -1
   const activeId = commands[active] ? `slash-${commands[active].id}` : undefined
   const [box, setBox] = useState<OpenBox | null>(null)
-  const [rows, setRows] = useState<DraftRow[]>([])
+  const [rows, setRows] = useState<(DraftRow | LockedRow)[]>([])
   const itemsRef = useRef(requests.items)
   // Positions are followed by the editor itself: only these changes have to reach it
   const itemsKey = JSON.stringify(
-    requests.items.map(({ id, prompt, status }) => [id, prompt, status])
+    requests.items.map(({ id, prompt, status, startedAt }) => [id, prompt, status, startedAt])
   )
   const editing = requests.items.find((item) => item.id === box?.editing)
 
@@ -200,7 +208,8 @@ export default function MarkdownEditor({
   useLayoutEffect(() => {
     const update = (view: EditorView): void => {
       const { empty, head } = view.state.selection.main
-      const found = empty ? slashQuery(view.state.doc.toString(), head) : null
+      const found =
+        empty && !inLocked(view.state, head) ? slashQuery(view.state.doc.toString(), head) : null
       const coords =
         found && filterCommands(found.query).length > 0 ? view.coordsAtPos(found.start) : null
       if (!found || !coords) {
@@ -238,7 +247,8 @@ export default function MarkdownEditor({
       if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return false
       if (e.isComposing) return false
       const { empty, head } = view.state.selection.main
-      if (!empty) return false
+      // A locked list is not continued: Enter can only leave a line after it
+      if (!empty || inLocked(view.state, head)) return false
       const result = continueList(view.state.doc.toString(), head)
       if (!result) return false
       edit(view, result, 'input')
@@ -251,8 +261,10 @@ export default function MarkdownEditor({
 
     let shownRows = ''
     const showRows = (state: EditorState): void => {
-      const next = draftRows(state)
-      const key = JSON.stringify(next.map(({ id, prompt, number }) => [id, prompt, number]))
+      const next = [...draftRows(state), ...lockedRows(state)]
+      const key = JSON.stringify(
+        next.map((row) => [row.id, row.prompt, 'status' in row ? row.status : row.number])
+      )
       if (key === shownRows) return
       shownRows = key
       setRows(next)
@@ -260,6 +272,9 @@ export default function MarkdownEditor({
 
     const view = new EditorView({
       parent: hostRef.current!,
+      dispatchTransactions: (transactions, view) => {
+        view.update(transactions.filter((tr) => !blocksHistory(tr)))
+      },
       state: EditorState.create({
         doc: initialValue,
         extensions: [
@@ -343,12 +358,21 @@ export default function MarkdownEditor({
         )}
       {rows.map((row) =>
         createPortal(
-          <RequestRow
-            number={row.number}
-            prompt={row.prompt}
-            onEdit={() => viewRef.current && editRequest(viewRef.current, row.id)}
-            onRemove={() => removeRequest(row.id)}
-          />,
+          'status' in row ? (
+            <LockedRequestRow
+              status={row.status}
+              agentName={row.agentName}
+              prompt={row.prompt}
+              startedAt={row.startedAt}
+            />
+          ) : (
+            <RequestRow
+              number={row.number}
+              prompt={row.prompt}
+              onEdit={() => viewRef.current && editRequest(viewRef.current, row.id)}
+              onRemove={() => removeRequest(row.id)}
+            />
+          ),
           row.host,
           row.id
         )

@@ -103,6 +103,13 @@ describe('contraste del tema', () => {
   it.each([
     ['oscuro', dark],
     ['claro', light]
+  ])('en %s el texto de lo listo para revisar se lee', (_, theme) => {
+    expectReadable(theme, ['ready'], ['bg'])
+  })
+
+  it.each([
+    ['oscuro', dark],
+    ['claro', light]
   ])('en %s la línea que une los pedidos se distingue del fondo', (_, theme) => {
     expect(contrast(theme['guide'], theme['bg'])).toBeGreaterThanOrEqual(2)
   })

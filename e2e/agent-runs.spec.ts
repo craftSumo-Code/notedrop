@@ -165,9 +165,12 @@ test('escribir arriba mientras trabajan y detener deja cada borrador en su párr
     await expect(rows()).toHaveCount(0)
     await page().getByText(PARAGRAPHS[0], { exact: true }).click()
     await page().keyboard.press('Home')
+    // Its paragraph is locked: the new one has to be apart before anything is written in it
+    await page().keyboard.press('Enter')
+    await page().keyboard.press('Enter')
+    await page().keyboard.press('ArrowUp')
+    await page().keyboard.press('ArrowUp')
     await page().keyboard.type('Arriba')
-    await page().keyboard.press('Enter')
-    await page().keyboard.press('Enter')
     await page().evaluate(() => window.api.requests.stopAll())
 
     await expect(rows()).toHaveCount(2)

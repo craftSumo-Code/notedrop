@@ -45,6 +45,60 @@ export function draftsByNote(requests: AgentRequest[], notes: Note[]): Map<strin
   return drafts
 }
 
+/** What a note says in the list about its requests: one state, the most pressing one. */
+export type NoteBadge = { view: PendingView; count: number; summarizing: boolean }
+
+const urgency: PendingView[] = ['working', 'review', 'drafts']
+
+export function noteBadges(requests: AgentRequest[], notes: Note[]): Map<string, NoteBadge> {
+  const active = new Set(notes.filter((n) => n.deletedAt === null).map((n) => n.id))
+  const badges = new Map<string, NoteBadge>()
+  for (const view of urgency) {
+    for (const { noteId, status, agentName } of requests) {
+      if (viewOfStatus[status] !== view || !active.has(noteId)) continue
+      const badge = badges.get(noteId) ?? { view, count: 0, summarizing: false }
+      if (badge.view !== view) continue
+      badges.set(noteId, {
+        view,
+        count: badge.count + 1,
+        summarizing: badge.summarizing || (view === 'working' && summarizes(agentName))
+      })
+    }
+  }
+  return badges
+}
+
+export function badgeLabel({ view, count }: NoteBadge): string {
+  const state = { working: 'trabajando', review: 'para revisar', drafts: 'en borrador' }
+  return `${count} ${state[view]}`
+}
+
+/** Only summarizing is drawn as the robot writing lines; anything else, as it blinking. */
+export function summarizes(agentName: string): boolean {
+  return agentName === 'Resumidor'
+}
+
+export function isSummarizing(requests: AgentRequest[], notes: Note[]): boolean {
+  return [...noteBadges(requests, notes).values()].some((badge) => badge.summarizing)
+}
+
+const activities = new Map([
+  ['Resumidor', 'resumiendo'],
+  ['Corrector', 'corrigiendo'],
+  ['Ideas', 'pensando ideas'],
+  ['Organizador', 'armando la checklist']
+])
+
+/** What an agent is doing and for how long it has been at it. */
+export function workingText(agentName: string, startedAt: number | null, now: number): string {
+  const seconds = Math.max(0, Math.floor((now - (startedAt ?? now)) / 1000))
+  return `${activities.get(agentName) ?? 'trabajando'}, ${seconds} s`
+}
+
+export function workingTitle(working: number): string {
+  return `${working} ${working === 1 ? 'agente' : 'agentes'} trabajando`
+}
+
 export type NoteGroup = { note: Note; requests: AgentRequest[] }
 
 /**

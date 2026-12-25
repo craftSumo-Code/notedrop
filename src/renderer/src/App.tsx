@@ -11,9 +11,11 @@ import {
   agentViewKey,
   countRequests,
   defaultAgentView,
-  draftsByNote
+  draftsByNote,
+  isSummarizing,
+  noteBadges
 } from './lib/agentViews'
-import type { MarkReport } from './lib/requestMarks'
+import type { MarkPlace, MarkReport } from './lib/requestMarks'
 import { countNotes } from './lib/counts'
 import { searchNotes } from './lib/search'
 import { nextSort, parseSort, sortNotes } from './lib/sort'
@@ -29,7 +31,6 @@ import type {
   NoteChanges,
   NoteStatus,
   Notebook,
-  RequestPlace,
   Tag
 } from '../../shared/types'
 import { statusFromKey, statusLabels } from './lib/status'
@@ -45,7 +46,7 @@ const SIDEBAR_VISIBLE_KEY = 'sidebarVisible'
 type Pending = {
   id: string
   changes: NoteChanges
-  moves: Map<string, RequestPlace>
+  moves: Map<string, MarkPlace>
   removals: Set<string>
 }
 
@@ -146,12 +147,12 @@ function notesIn(
   return active
 }
 
-function withMoves(list: AgentRequest[], moves: Map<string, RequestPlace>): AgentRequest[] {
+function withMoves(list: AgentRequest[], moves: Map<string, MarkPlace>): AgentRequest[] {
   return list.map((r) => ({ ...r, ...moves.get(r.id) }))
 }
 
 /** Where drafts ended up according to what is still to be saved, the newest winning. */
-function unsavedMoves(saving: Pending[], waiting: Pending | null): Map<string, RequestPlace> {
+function unsavedMoves(saving: Pending[], waiting: Pending | null): Map<string, MarkPlace> {
   const all = waiting ? [...saving, waiting] : saving
   return new Map(all.flatMap(({ moves }) => [...moves]))
 }
@@ -363,7 +364,8 @@ function App(): React.JSX.Element {
         removals.delete(id)
       }
       const known = moves.get(id) ?? requests.find((r) => r.id === id)
-      if (place && known && (known.line !== place.line || known.original !== place.original)) {
+      const rewritten = place?.original !== undefined && known?.original !== place.original
+      if (place && known && (known.line !== place.line || rewritten)) {
         moves.set(id, place)
       }
     }
@@ -731,7 +733,7 @@ function App(): React.JSX.Element {
           <NoteList
             title={titleOf(selected, selectedNotebook, selectedTag)}
             notes={visibleNotes}
-            drafts={drafts}
+            badges={noteBadges(requests, notes)}
             selectedId={selectedId}
             query={query}
             onSearch={setQuery}
@@ -777,6 +779,8 @@ function App(): React.JSX.Element {
             tags={tags}
             requests={requests}
             drafts={drafts}
+            working={pendingRequests.working}
+            summarizing={isSummarizing(requests, notes)}
             onCreateRequest={handleCreateRequest}
             onUpdateRequest={handleUpdateRequest}
             onRemoveRequest={handleRemoveRequest}

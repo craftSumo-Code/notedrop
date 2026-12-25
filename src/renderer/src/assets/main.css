@@ -91,6 +91,26 @@ body {
   border-bottom-right-radius: var(--radius-lg);
 }
 
+/* Paragraph of a sent request: dimmed, it can't be changed */
+.cm-editor .cm-line.cm-locked-line {
+  margin: 0 -14px;
+  padding: 0 14px;
+  background: var(--color-surface);
+  color: var(--color-muted);
+}
+
+.cm-editor .cm-line.cm-locked-first {
+  padding-top: 6px;
+  border-top-left-radius: var(--radius-lg);
+  border-top-right-radius: var(--radius-lg);
+}
+
+.cm-editor .cm-line.cm-locked-last {
+  padding-bottom: 6px;
+  border-bottom-left-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+
 .cm-editor .cm-line[data-request-number] {
   position: relative;
 }

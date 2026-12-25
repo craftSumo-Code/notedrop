@@ -16,8 +16,11 @@ export type Anchor = {
   removed: boolean
 }
 
+/** Where a request is now; without its text when that must stay as it was sent. */
+export type MarkPlace = Pick<RequestPlace, 'line'> & Partial<Pick<RequestPlace, 'original'>>
+
 /** What the editor tells about a request after an edit. */
-export type MarkReport = { id: string; removed: boolean; place?: RequestPlace }
+export type MarkReport = { id: string; removed: boolean; place?: MarkPlace }
 
 type Saved = RequestPlace & { id: string }
 

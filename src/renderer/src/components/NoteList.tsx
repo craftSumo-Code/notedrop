@@ -13,6 +13,8 @@ import type { Note } from '../../../shared/types'
 import { formatDate } from '../lib/formatDate'
 import Tooltip from './Tooltip'
 import Robot from './agents/Robot'
+import { badgeLabel } from '../lib/agentViews'
+import type { NoteBadge } from '../lib/agentViews'
 import { sortLabels } from '../lib/sort'
 import type { Sort, SortField } from '../lib/sort'
 
@@ -112,11 +114,23 @@ function SortChip({ sort, onSort }: SortChipProps): React.JSX.Element {
   )
 }
 
+function Badge({ badge }: { badge: NoteBadge | undefined }): React.JSX.Element | null {
+  if (!badge) return null
+
+  const state = badge.view === 'drafts' ? 'still' : badge.summarizing ? 'working' : 'blink'
+  return (
+    <span className="-my-0.5 flex items-center gap-1 font-medium text-agent-300">
+      <Robot state={state} size={19} />
+      {badgeLabel(badge)}
+    </span>
+  )
+}
+
 type Props = {
   title: string
   notes: Note[]
-  /** Drafts of each note that is not in the trash. */
-  drafts: ReadonlyMap<string, number>
+  /** Requests of each note that is not in the trash. */
+  badges: ReadonlyMap<string, NoteBadge>
   selectedId: string | null
   query: string
   onSearch: (query: string) => void
@@ -132,7 +146,7 @@ type Props = {
 export default function NoteList({
   title,
   notes,
-  drafts,
+  badges,
   selectedId,
   query,
   onSearch,
@@ -212,12 +226,7 @@ export default function NoteList({
               )}
               <span className="flex items-center gap-2 text-xs">
                 <span className="text-accent-300">{formatDate(note.updatedAt)}</span>
-                {drafts.has(note.id) && (
-                  <span className="-my-0.5 flex items-center gap-1 font-medium text-agent-300">
-                    <Robot state="still" size={19} />
-                    {drafts.get(note.id)} en borrador
-                  </span>
-                )}
+                <Badge badge={badges.get(note.id)} />
               </span>
               <span className="truncate text-sm text-muted">{note.body}</span>
             </button>

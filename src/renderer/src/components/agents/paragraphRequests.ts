@@ -1,15 +1,19 @@
 import { invertedEffects } from '@codemirror/commands'
-import { StateEffect, StateField } from '@codemirror/state'
-import type { EditorState, Extension, Range, Transaction } from '@codemirror/state'
+import { EditorState, StateEffect, StateField } from '@codemirror/state'
+import type { Extension, Range, Transaction } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view'
 import type { DecorationSet } from '@codemirror/view'
 import type { AgentRequest } from '../../../../shared/types'
 import { blockAt } from '../../lib/blocks'
 import { externalChange } from '../../lib/editorText'
+import { guardLocked, survivor } from '../../lib/paragraphLock'
 import { isAttached, moveAnchor, placeRequests, spanOf, spansOf } from '../../lib/requestMarks'
 import type { Anchor, MarkReport, Span } from '../../lib/requestMarks'
 
-export type NoteRequest = Pick<AgentRequest, 'id' | 'line' | 'original' | 'prompt' | 'status'>
+export type NoteRequest = Pick<
+  AgentRequest,
+  'id' | 'line' | 'original' | 'prompt' | 'status' | 'agentName' | 'startedAt'
+>
 
 export type OpenBox = {
   /** Start of the line it was opened on. */
@@ -28,6 +32,14 @@ export type DraftRow = {
   /** Where React draws the row. */
   host: HTMLElement
 }
+
+/** A sent request as it shows under the paragraph it keeps locked. */
+export type LockedRow = Pick<NoteRequest, 'id' | 'prompt' | 'agentName' | 'startedAt'> & {
+  status: 'working' | 'review'
+  host: HTMLElement
+}
+
+type PlacedRow = (DraftRow | LockedRow) & { span: Span }
 
 type Config = {
   /** False for a note in the trash. */
@@ -55,6 +67,11 @@ const BUTTON_SIZE = 28
 
 // Height of a row before it is measured
 const ROW_HEIGHT = 34
+
+/** A sent request keeps its paragraph locked until it is accepted, discarded or stopped. */
+function locks(status: NoteRequest['status']): status is LockedRow['status'] {
+  return status === 'working' || status === 'review'
+}
 
 export const configureRequests = StateEffect.define<Config>()
 export const closeBox = StateEffect.define<null>()
@@ -101,23 +118,36 @@ function moveMarks(value: RequestsState, tr: Transaction, spans: Span[]): Map<st
       !tr.isUserEvent('move') &&
       !tr.annotation(externalChange)
   }
+  const locked = new Set(value.items.filter((item) => locks(item.status)).map((item) => item.id))
   return new Map(
-    [...value.marks].map(([id, mark]) => [id, { ...moveAnchor(mark, edit), host: mark.host }])
+    [...value.marks].map(([id, mark]) => {
+      const span = locked.has(id) ? spanOf(value.spans, mark) : undefined
+      const kept = span && survivor(span, tr.changes, spans)
+      const anchor = kept
+        ? { from: kept.from, to: kept.to, original: kept.text, removed: false }
+        : moveAnchor(mark, edit)
+      return [id, { ...anchor, host: mark.host }]
+    })
   )
 }
 
 function configure(value: RequestsState, { enabled, items }: Config): RequestsState {
   const marks = new Map<string, Mark>()
-  for (const { id } of items) {
+  for (const { id, status } of items) {
     const mark = value.marks.get(id)
-    if (mark) marks.set(id, mark)
+    // A draft that was only placed by its line must not lock whatever is there
+    if (mark && (!locks(status) || spanOf(value.spans, mark)?.text === mark.original)) {
+      marks.set(id, mark)
+    }
   }
 
   const claimed = [...marks.values()].flatMap((mark) => spanOf(value.spans, mark) ?? [])
   const added = items.filter((item) => !marks.has(item.id))
+  const sent = new Map(added.filter((i) => locks(i.status)).map((i) => [i.id, i.original]))
   for (const [id, anchor] of placeRequests(value.spans, added, claimed)) {
+    // A locked paragraph has to say what was sent: the one at the saved line is not enough
+    if (sent.has(id) && spanOf(value.spans, anchor)?.text !== sent.get(id)) continue
     const host = document.createElement('div')
-    host.dataset.requestRow = ''
     host.className = 'absolute cursor-default py-0.5'
     marks.set(id, { ...anchor, host })
   }
@@ -166,7 +196,10 @@ export const requestsField = StateField.define<RequestsState>({
     }
     if (next.open) {
       const span = spanOfOpen(tr.state, next)
-      if (!next.enabled || !span || (next.open.editing === null && isTaken(next, span))) {
+      const { editing } = next.open
+      // What was sent can no longer be edited
+      const sent = next.items.some((item) => item.id === editing && item.status !== 'draft')
+      if (!next.enabled || !span || sent || (editing === null && isTaken(next, span))) {
         next = { ...next, open: null }
       }
     }
@@ -204,18 +237,56 @@ export function draftRows(state: EditorState): (DraftRow & { span: Span })[] {
     .map(({ id, prompt, span, host }, i) => ({ id, prompt, span, host, number: i + 1 }))
 }
 
-/** Where each draft of the note is now, to save it along with the text. */
-export function markReports(state: EditorState): MarkReport[] {
+/** The sent requests that have a paragraph, in the order they show in the note. */
+export function lockedRows(state: EditorState): (LockedRow & { span: Span })[] {
   const { items, spans, marks } = state.field(requestsField)
   return items
-    .filter((item) => item.status === 'draft')
-    .flatMap(({ id }) => {
+    .flatMap(({ id, prompt, status, agentName, startedAt }) => {
       const mark = marks.get(id)
-      if (!mark) return []
-      const span = spanOf(spans, mark)
+      const span = mark && spanOf(spans, mark)
+      if (!locks(status) || !mark || !span) return []
+      return [{ id, prompt, status, agentName, startedAt, span, host: mark.host }]
+    })
+    .sort((a, b) => a.span.from - b.span.from)
+}
+
+/** The paragraphs that can't be changed, in order. */
+export function lockedSpans(state: EditorState): Span[] {
+  return [...new Set(lockedRows(state).map((row) => row.span))]
+}
+
+/**
+ * True for an undo or redo that would change the text while the note has sent requests: a step of
+ * the history could otherwise reach into a locked paragraph.
+ */
+export function blocksHistory(tr: Transaction): boolean {
+  return (
+    tr.docChanged &&
+    (tr.isUserEvent('undo') || tr.isUserEvent('redo')) &&
+    tr.startState.field(requestsField).items.some((item) => locks(item.status))
+  )
+}
+
+const keepLocked = EditorState.transactionFilter.of((tr) =>
+  guardLocked(tr, lockedSpans(tr.startState))
+)
+
+/**
+ * Where each request of the note is now, to save it along with the text. Of a sent one only the
+ * line: its text is the one that was sent.
+ */
+export function markReports(state: EditorState): MarkReport[] {
+  const { items, spans, marks } = state.field(requestsField)
+  return items.flatMap<MarkReport>(({ id, status }) => {
+    const mark = marks.get(id)
+    if (!mark) return []
+    const span = spanOf(spans, mark)
+    if (status === 'draft') {
       const place = span && { line: span.line, original: span.text }
       return [{ id, removed: !isAttached(mark) && mark.removed, place }]
-    })
+    }
+    return locks(status) && span ? [{ id, removed: false, place: { line: span.line } }] : []
+  })
 }
 
 class HostWidget extends WidgetType {
@@ -232,13 +303,14 @@ class HostWidget extends WidgetType {
   }
 }
 
-/** The drafts shown under their paragraph: all but the one being edited. */
-function shownRows(state: EditorState): (DraftRow & { span: Span })[] {
+/** What shows under the paragraphs: every request but the draft being edited. */
+function shownRows(state: EditorState): PlacedRow[] {
   const { open } = state.field(requestsField)
-  return draftRows(state).filter((row) => row.id !== open?.editing)
+  const drafts = draftRows(state).filter((row) => row.id !== open?.editing)
+  return [...drafts, ...lockedRows(state)].sort((a, b) => a.span.from - b.span.from)
 }
 
-function heightOf(state: EditorState, rows: DraftRow[]): number {
+function heightOf(state: EditorState, rows: { id: string }[]): number {
   const { heights } = state.field(requestsField)
   return rows.reduce((total, row) => total + (heights.get(row.id) ?? ROW_HEIGHT), 0)
 }
@@ -260,11 +332,12 @@ function draw(state: EditorState): DecorationSet {
   const { doc } = state
   const ranges: Range<Decoration>[] = []
 
-  const spans = new Set(rows.map((row) => row.span))
+  const locked = new Set(lockedSpans(state))
+  const spans = new Set([...rows.map((row) => row.span), ...locked])
   if (openSpan) spans.add(openSpan)
 
   for (const span of spans) {
-    const kind = span === openSpan ? 'request' : 'draft'
+    const kind = locked.has(span) ? 'locked' : span === openSpan ? 'request' : 'draft'
     const numbers = rows.filter((row) => row.span === span).map((row) => row.number)
     const last = span.line + span.lines.length - 1
     for (let number = span.line; number <= last; number++) {
@@ -329,7 +402,7 @@ function createButton(): HTMLButtonElement {
   return button
 }
 
-type RowSpot = { row: DraftRow; top: number }
+type RowSpot = { row: PlacedRow; top: number }
 
 /** Lays each row under its paragraph, in the room left for it. */
 const rowLayer = ViewPlugin.fromClass(
@@ -392,6 +465,8 @@ const rowLayer = ViewPlugin.fromClass(
         host.style.top = `${top}px`
         host.style.left = `${contentDOM.offsetLeft}px`
         host.style.width = `${contentDOM.clientWidth}px`
+        host.toggleAttribute('data-request-row', !('status' in row))
+        host.toggleAttribute('data-lock-row', 'status' in row)
         if (previous.nextSibling !== host) {
           scrollDOM.insertBefore(host, previous.nextSibling)
         }
@@ -417,6 +492,59 @@ const rowLayer = ViewPlugin.fromClass(
       if (changed.size > 0) {
         this.view.dispatch({ effects: setHeights.of(changed) })
       }
+    }
+  }
+)
+
+function createLock(): HTMLElement {
+  const lock = document.createElement('span')
+  lock.setAttribute('role', 'img')
+  lock.setAttribute('aria-label', 'Párrafo bloqueado')
+  lock.className =
+    'absolute flex size-7 cursor-default items-center justify-center rounded-full bg-selected text-fg'
+  lock.innerHTML =
+    '<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
+  return lock
+}
+
+/** A padlock in the margin of each locked paragraph. */
+const lockLayer = ViewPlugin.fromClass(
+  class {
+    locks: HTMLElement[] = []
+
+    constructor(readonly view: EditorView) {
+      this.place()
+    }
+
+    update(): void {
+      this.place()
+    }
+
+    destroy(): void {
+      this.locks.forEach((lock) => lock.remove())
+    }
+
+    place(): void {
+      this.view.requestMeasure({
+        key: this,
+        read: () => {
+          const { state, contentDOM } = this.view
+          return lockedSpans(state).map((span) => ({
+            // Level with the number of a draft
+            top: contentDOM.offsetTop + this.view.lineBlockAt(span.from).top + 4,
+            left: contentDOM.offsetLeft + BUTTON_LEFT
+          }))
+        },
+        write: (spots) => {
+          while (this.locks.length > spots.length) this.locks.pop()!.remove()
+          spots.forEach(({ top, left }, i) => {
+            const lock = (this.locks[i] ??= createLock())
+            lock.style.top = `${top}px`
+            lock.style.left = `${left}px`
+            if (!lock.isConnected) this.view.scrollDOM.append(lock)
+          })
+        }
+      })
     }
   }
 )
@@ -545,4 +673,11 @@ const marginButton = ViewPlugin.fromClass(
   }
 )
 
-export const paragraphRequests: Extension = [requestsField, rememberMarks, rowLayer, marginButton]
+export const paragraphRequests: Extension = [
+  requestsField,
+  rememberMarks,
+  keepLocked,
+  rowLayer,
+  lockLayer,
+  marginButton
+]

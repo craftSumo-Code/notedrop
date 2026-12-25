@@ -29,6 +29,7 @@ import Preview from './Preview'
 import Tooltip from './Tooltip'
 import MarkdownEditor from './MarkdownEditor'
 import DraftsBar from './agents/DraftsBar'
+import WorkingBar from './agents/WorkingBar'
 import { draftSummary } from '../lib/agentViews'
 import type { MarkReport } from '../lib/requestMarks'
 import ContextMenu from './ContextMenu'
@@ -106,6 +107,10 @@ type Props = NavProps & {
   requests: AgentRequest[]
   /** Drafts of each note that is not in the trash. */
   drafts: ReadonlyMap<string, number>
+  /** Requests being worked on, of every note that is not in the trash. */
+  working: number
+  /** Whether one of them is a summary. */
+  summarizing: boolean
   onCreateRequest: (noteId: string, line: number, original: string, prompt: string) => Promise<void>
   onUpdateRequest: (id: string, prompt: string) => Promise<void>
   onRemoveRequest: (id: string) => Promise<void>
@@ -132,6 +137,8 @@ export default function Editor({
   tags,
   requests,
   drafts,
+  working,
+  summarizing,
   onCreateRequest,
   onUpdateRequest,
   onRemoveRequest,
@@ -193,8 +200,8 @@ export default function Editor({
   const pendingRequests = requests.filter(
     (r) => r.noteId === note.id && r.status !== 'accepted' && r.status !== 'discarded'
   )
-  const summary =
-    view !== 'preview' && note.deletedAt === null ? draftSummary(drafts, note.id) : null
+  const withBars = view !== 'preview' && note.deletedAt === null
+  const summary = withBars ? draftSummary(drafts, note.id) : null
 
   return (
     <div className="flex h-full flex-col">
@@ -407,6 +414,7 @@ export default function Editor({
           )}
         </div>
       </div>
+      {withBars && working > 0 && <WorkingBar working={working} summarizing={summarizing} />}
       {summary && <DraftsBar {...summary} onViewDrafts={onViewDrafts} onSendAll={onSendAll} />}
     </div>
   )

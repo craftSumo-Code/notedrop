@@ -40,6 +40,9 @@
   --color-agent-700-fg: #ffffff;
   --color-agent-900: #1c2145;
 
+  /* Propuesta lista para revisar */
+  --color-ready: #b9cc3f;
+
   /* Línea que une los pedidos con su nota */
   --color-guide: #1d5563;
 
@@ -146,6 +149,8 @@
     --color-agent-700: #c9caee;
     --color-agent-700-fg: #2a2e6b;
     --color-agent-900: #dddbee;
+
+    --color-ready: #5e6b00;
 
     --color-guide: #8faaa9;
 
