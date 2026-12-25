@@ -46,6 +46,10 @@
   /* Línea que une los pedidos con su nota */
   --color-guide: #1d5563;
 
+  /* Botón que detiene */
+  --color-danger-bg: #2d2127;
+  --color-danger-fg: #f29b99;
+
   /* Botón primario */
   --color-btn: #2177b5;
   --color-btn-hover: #186195;
@@ -153,6 +157,9 @@
     --color-ready: #5e6b00;
 
     --color-guide: #8faaa9;
+
+    --color-danger-bg: #f6ddd0;
+    --color-danger-fg: #a82724;
 
     --color-btn: #2177b5;
     --color-btn-hover: #186195;

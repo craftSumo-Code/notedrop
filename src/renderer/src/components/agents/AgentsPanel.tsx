@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { SidebarSimpleIcon } from '@phosphor-icons/react'
 import type { Note, Notebook, AgentRequest } from '../../../../shared/types'
-import { groupByNote, groupsSummary } from '../../lib/agentViews'
+import { countWorking, groupByNote, groupsSummary } from '../../lib/agentViews'
 import type { AgentView } from '../../lib/agentViews'
 import { iconBtn } from '../../lib/iconButton'
 import { ExpandButton, NavButtons } from '../ToolbarButtons'
@@ -9,6 +9,7 @@ import type { NavProps } from '../ToolbarButtons'
 import Tooltip from '../Tooltip'
 import DraftsList from './DraftsList'
 import SendAllButton from './SendAllButton'
+import StopAllButton from './StopAllButton'
 import { agentViewInfo } from './views'
 
 const isMac = navigator.userAgent.includes('Mac')
@@ -27,6 +28,7 @@ type Props = NavProps & {
   onUpdateRequest: (id: string, prompt: string) => Promise<void>
   onRemoveRequest: (id: string) => Promise<void>
   onSendAll: () => void
+  onStopAll: () => Promise<void>
 }
 
 export default function AgentsPanel({
@@ -43,6 +45,7 @@ export default function AgentsPanel({
   onUpdateRequest,
   onRemoveRequest,
   onSendAll,
+  onStopAll,
   ...nav
 }: Props): React.JSX.Element {
   const { label, icon: ViewIcon, empty } = agentViewInfo[view]
@@ -97,6 +100,11 @@ export default function AgentsPanel({
             </span>
             <SendAllButton onClick={onSendAll} />
           </>
+        )}
+        {view === 'working' && (
+          <div className="ml-auto">
+            <StopAllButton working={countWorking(requests)} opens="down" onStop={onStopAll} />
+          </div>
         )}
       </header>
       {drafts.length > 0 ? (

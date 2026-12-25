@@ -30,7 +30,7 @@ import Tooltip from './Tooltip'
 import MarkdownEditor from './MarkdownEditor'
 import DraftsBar from './agents/DraftsBar'
 import WorkingBar from './agents/WorkingBar'
-import { draftSummary } from '../lib/agentViews'
+import { countWorking, draftSummary } from '../lib/agentViews'
 import type { MarkReport } from '../lib/requestMarks'
 import ContextMenu from './ContextMenu'
 import type { MenuEntry } from './ContextMenu'
@@ -116,6 +116,7 @@ type Props = NavProps & {
   onRemoveRequest: (id: string) => Promise<void>
   onViewDrafts: () => void
   onSendAll: () => void
+  onStopAll: () => Promise<void>
   onChange: (changes: Partial<NoteChanges>, marks?: MarkReport[]) => void
   onMove: (notebookId: string) => void
   onAddTag: (tagId: string) => void
@@ -144,6 +145,7 @@ export default function Editor({
   onRemoveRequest,
   onViewDrafts,
   onSendAll,
+  onStopAll,
   onChange,
   onMove,
   onAddTag,
@@ -414,7 +416,14 @@ export default function Editor({
           )}
         </div>
       </div>
-      {withBars && working > 0 && <WorkingBar working={working} summarizing={summarizing} />}
+      {withBars && working > 0 && (
+        <WorkingBar
+          working={working}
+          summarizing={summarizing}
+          stoppable={countWorking(requests)}
+          onStopAll={onStopAll}
+        />
+      )}
       {summary && <DraftsBar {...summary} onViewDrafts={onViewDrafts} onSendAll={onSendAll} />}
     </div>
   )

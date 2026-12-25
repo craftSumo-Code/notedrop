@@ -593,6 +593,22 @@ function App(): React.JSX.Element {
     }
   }
 
+  const handleStopAll = async (): Promise<void> => {
+    const stopped = new Map((await window.api.requests.stopAll()).map((r) => [r.id, r]))
+    // Where each paragraph is on screen may not be saved yet
+    setRequests((list) =>
+      list.map((r) => {
+        const draft = stopped.get(r.id)
+        return draft ? { ...draft, line: r.line, original: r.original } : r
+      })
+    )
+  }
+
+  const handleStopFromList = async (): Promise<void> => {
+    await handleStopAll()
+    handleSelect(agentViewKey('drafts'))
+  }
+
   const handleDuplicate = async (): Promise<void> => {
     if (!selectedNote) {
       return
@@ -768,6 +784,7 @@ function App(): React.JSX.Element {
             onUpdateRequest={handleUpdateRequest}
             onRemoveRequest={handleRemoveRequest}
             onSendAll={handleSendFromList}
+            onStopAll={handleStopFromList}
             {...navigation}
           />
         ) : (
@@ -786,6 +803,7 @@ function App(): React.JSX.Element {
             onRemoveRequest={handleRemoveRequest}
             onViewDrafts={() => handleSelect(agentViewKey('drafts'))}
             onSendAll={handleSendAll}
+            onStopAll={handleStopAll}
             onChange={handleChange}
             onMove={handleMove}
             onAddTag={handleAddTag}

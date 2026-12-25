@@ -99,6 +99,15 @@ export function workingTitle(working: number): string {
   return `${working} ${working === 1 ? 'agente' : 'agentes'} trabajando`
 }
 
+/** Every request being worked on, also of notes in the trash: stopping reaches them all. */
+export function countWorking(requests: AgentRequest[]): number {
+  return requests.filter((r) => r.status === 'working').length
+}
+
+export function stopTitle(working: number): string {
+  return working === 1 ? '¿Detener 1 en curso?' : `¿Detener los ${working} en curso?`
+}
+
 export type NoteGroup = { note: Note; requests: AgentRequest[] }
 
 /**

@@ -18,7 +18,9 @@ import {
   groupsSummary,
   pendingLabel,
   pendingTotal,
-  toggled
+  toggled,
+  countWorking,
+  stopTitle
 } from './agentViews'
 
 function note(id: string, deletedAt: number | null = null): Note {
@@ -277,5 +279,27 @@ describe('los textos de lo que está en curso', () => {
   it('cuenta los agentes en singular y plural', () => {
     expect(workingTitle(1)).toBe('1 agente trabajando')
     expect(workingTitle(3)).toBe('3 agentes trabajando')
+  })
+})
+
+describe('detener todo', () => {
+  it.each([
+    [1, '¿Detener 1 en curso?'],
+    [2, '¿Detener los 2 en curso?'],
+    [11, '¿Detener los 11 en curso?']
+  ])('con %i pregunta %s', (working, title) => {
+    expect(stopTitle(working)).toBe(title)
+  })
+
+  it('cuenta todo lo que está trabajando, también lo de notas en la papelera', () => {
+    const requests = [
+      request('a', 'working'),
+      request('borrada', 'working'),
+      request('a', 'draft'),
+      request('a', 'review')
+    ]
+
+    expect(countWorking(requests)).toBe(2)
+    expect(countRequests(requests, [note('a'), note('borrada', 1)]).working).toBe(1)
   })
 })

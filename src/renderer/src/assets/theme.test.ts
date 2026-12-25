@@ -117,6 +117,13 @@ describe('contraste del tema', () => {
   it.each([
     ['oscuro', dark],
     ['claro', light]
+  ])('en %s el botón que detiene y su error se leen', (_, theme) => {
+    expectReadable(theme, ['danger-fg'], ['danger-bg', 'surface'])
+  })
+
+  it.each([
+    ['oscuro', dark],
+    ['claro', light]
   ])('en %s el texto blanco del botón primario llega a 4,5:1', (_, theme) => {
     expectReadable({ ...theme, white: '#ffffff' }, ['white'], ['btn', 'btn-hover', 'btn-active'])
   })
