@@ -6,7 +6,16 @@ import type Database from 'better-sqlite3'
 import { openDatabase } from './index'
 import { listAgents } from './agents'
 import { emptyTrash, listNotes, restoreNote, trashNote } from './notes'
-import { createRequest, listRequests, removeRequest, updateRequest } from './requests'
+import {
+  createRequest,
+  finishRequest,
+  listRequests,
+  removeRequest,
+  returnToDraft,
+  sendDrafts,
+  stopRequests,
+  updateRequest
+} from './requests'
 
 const NOW = 1_800_000_000_000
 
@@ -245,6 +254,52 @@ describe('pedidos', () => {
 
     expect(emptyTrash(db)).toBe(1)
     expect(listRequests(db)).toEqual([kept])
+  })
+
+  const durationOf = (name: string): number => (name === 'Corrector' ? 5 : 8)
+
+  it('envía todos los borradores con su demora y los devuelve', () => {
+    const other = noteId(db, 'Lecturas pendientes')
+    const first = createRequest(db, note, 1, 'Uno', 'Resumí', NOW)
+    const second = createRequest(db, other, 3, 'Dos', 'Corregí', NOW + 1)
+
+    const sent = sendDrafts(db, durationOf, NOW + 100)
+
+    const working = { status: 'working', startedAt: NOW + 100, updatedAt: NOW + 100 }
+    expect(sent).toEqual([
+      { ...first, ...working, durationMs: 8 },
+      { ...second, ...working, durationMs: 5 }
+    ])
+    expect(listRequests(db)).toEqual(sent)
+    expect(sendDrafts(db, durationOf)).toEqual([])
+  })
+
+  it('no envía los pedidos de notas en la papelera', () => {
+    createRequest(db, note, 1, 'Uno', 'Resumí', NOW)
+    trashNote(db, note)
+
+    expect(sendDrafts(db, durationOf)).toEqual([])
+    expect(listRequests(db)[0].status).toBe('draft')
+  })
+
+  it('detener devuelve a borrador solo a los que trabajan', () => {
+    const first = createRequest(db, note, 1, 'Uno', 'Resumí', NOW)
+    const second = createRequest(db, note, 3, 'Dos', 'Corregí', NOW + 1)
+    sendDrafts(db, durationOf, NOW + 100)
+    const finished = finishRequest(db, first.id, 'Listo', 'Uno', NOW + 200)
+
+    expect(stopRequests(db, NOW + 300)).toEqual([{ ...second, updatedAt: NOW + 300 }])
+    expect(listRequests(db)).toEqual([finished, { ...second, updatedAt: NOW + 300 }])
+    expect(stopRequests(db)).toEqual([])
+  })
+
+  it('solo se termina o se devuelve un pedido que está trabajando', () => {
+    const request = createRequest(db, note, 1, 'Uno', 'Resumí', NOW)
+
+    expect(finishRequest(db, request.id, 'Listo', 'Uno')).toBeUndefined()
+    expect(returnToDraft(db, request.id)).toBeUndefined()
+    expect(finishRequest(db, 'no-existe', 'Listo', 'Uno')).toBeUndefined()
+    expect(listRequests(db)).toEqual([request])
   })
 })
 

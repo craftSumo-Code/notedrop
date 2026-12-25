@@ -145,6 +145,10 @@ function notesIn(
   return active
 }
 
+function withMoves(list: AgentRequest[], moves?: Map<string, RequestPlace>): AgentRequest[] {
+  return list.map((r) => ({ ...r, ...moves?.get(r.id) }))
+}
+
 function withSaved(list: Note[], id: string, changes: Partial<Note>): Note[] {
   const updated = list.map((n) => (n.id === id ? { ...n, ...changes } : n))
   return updated.sort((a, b) => b.updatedAt - a.updatedAt)
@@ -271,6 +275,19 @@ function App(): React.JSX.Element {
     load()
   }, [])
 
+  useEffect(
+    () =>
+      window.api.requests.onChanged(async () => {
+        try {
+          const list = await window.api.requests.list()
+          setRequests(withMoves(list, pending.current?.moves))
+        } catch {
+          // The list on screen stays until the next change
+        }
+      }),
+    []
+  )
+
   const save = async (): Promise<void> => {
     if (timer.current) {
       clearTimeout(timer.current)
@@ -312,9 +329,6 @@ function App(): React.JSX.Element {
       }
     }
   }
-
-  const withMoves = (list: AgentRequest[], moves?: Map<string, RequestPlace>): AgentRequest[] =>
-    list.map((r) => ({ ...r, ...moves?.get(r.id) }))
 
   const handleChange = (changes: Partial<NoteChanges>, marks: MarkReport[] = []): void => {
     if (!selectedNote) {

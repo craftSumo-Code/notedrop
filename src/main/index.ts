@@ -3,6 +3,8 @@ import { writeFile } from 'fs/promises'
 import { dirname, join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { createRunner } from './agents/runner'
+import { createSimulator, delayFactor } from './agents/simulator'
 import { openDatabase } from './db'
 import { listAgents } from './db/agents'
 import {
@@ -119,6 +121,12 @@ app.whenReady().then(() => {
 
   const dbPath = process.env['NOTEDROP_DB'] || join(app.getPath('userData'), 'notedrop.db')
   const db = openDatabase(dbPath)
+  const simulator = createSimulator(delayFactor(process.env['NOTEDROP_AGENT_DELAY_FACTOR']))
+  const runner = createRunner(db, simulator, (requests) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.webContents.send('requests:changed', requests)
+    }
+  })
   ipcMain.handle('notes:list', () => listNotes(db))
   ipcMain.handle('clipboard:writeText', (_event, text: string) => clipboard.writeText(text))
   ipcMain.handle('notes:exportMarkdown', async (event, title: string, body: string) => {
@@ -189,7 +197,12 @@ app.whenReady().then(() => {
     updateRequest(db, stringArg(id, 'id'), requestChanges(changes))
   )
   ipcMain.handle('requests:remove', (_event, id: unknown) => removeRequest(db, stringArg(id, 'id')))
-  app.on('will-quit', () => db.close())
+  ipcMain.handle('requests:sendAll', () => runner.sendAll())
+  ipcMain.handle('requests:stopAll', () => runner.stopAll())
+  app.on('will-quit', () => {
+    runner.cancelAll()
+    db.close()
+  })
 
   nativeTheme.on('updated', () => {
     for (const window of BrowserWindow.getAllWindows()) {

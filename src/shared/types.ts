@@ -123,5 +123,11 @@ export type Api = {
     /** A string changes what was asked, which picks the agent again. */
     update: (id: string, changes: string | RequestChanges) => Promise<AgentRequest>
     remove: (id: string) => Promise<void>
+    /** Sends every draft to its agent and returns them, now working. */
+    sendAll: () => Promise<AgentRequest[]>
+    /** Returns the ones that were working, now drafts again. */
+    stopAll: () => Promise<AgentRequest[]>
+    /** Listens to the requests that change on their own; returns how to stop listening. */
+    onChanged: (listener: (requests: AgentRequest[]) => void) => () => void
   }
 }

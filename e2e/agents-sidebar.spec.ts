@@ -19,7 +19,10 @@ declare const window: { api: Api }
 
 type Session = {
   page: () => Page
-  /** Closes the app, sets the status of the seeded requests and opens it again. */
+  /**
+   * Reopens the app and sets the status of the seeded requests. It is set with the app open because
+   * on opening, what was left working goes back to draft; then the screen is reloaded.
+   */
   reopenWith: (statuses: RequestStatus[]) => Promise<void>
 }
 
@@ -36,10 +39,11 @@ async function withApp(run: (session: Session) => Promise<void>): Promise<void> 
   const dbPath = join(dir, 'test.db')
   let app: ElectronApplication | undefined
   let page: Page
+  const loaded = (): Promise<void> => expect(page.locator('section ul > li').first()).toBeVisible()
   const launch = async (): Promise<void> => {
     app = await _electron.launch({ args: ['.'], env: appEnv(dbPath) })
     page = await app.firstWindow()
-    await expect(page.locator('section ul > li').first()).toBeVisible()
+    await loaded()
   }
 
   try {
@@ -49,13 +53,15 @@ async function withApp(run: (session: Session) => Promise<void>): Promise<void> 
       reopenWith: async (statuses) => {
         await app?.close()
         app = undefined
+        await launch()
         const result = spawnSync(
           electronPath as unknown as string,
           ['-e', statusScript, dbPath, JSON.stringify(statuses)],
           { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8' }
         )
         expect(result.status, result.stderr).toBe(0)
-        await launch()
+        await page.reload()
+        await loaded()
       }
     })
   } finally {

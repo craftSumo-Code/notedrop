@@ -41,6 +41,34 @@ const deleteSql = `
   DELETE FROM requests WHERE id = ?
 `
 
+const sendableSql = `
+  ${selectSql}
+  WHERE status = 'draft' AND note_id IN (SELECT id FROM notes WHERE deleted_at IS NULL)
+  ORDER BY created_at, rowid
+`
+
+const workingSql = `
+  SELECT id FROM requests WHERE status = 'working' ORDER BY created_at, rowid
+`
+
+const startSql = `
+  UPDATE requests
+  SET status = 'working', started_at = ?, duration_ms = ?, updated_at = ?
+  WHERE id = ?
+`
+
+const finishSql = `
+  UPDATE requests
+  SET status = 'review', result = ?, original = ?, finished_at = ?, updated_at = ?
+  WHERE id = ? AND status = 'working'
+`
+
+const returnSql = `
+  UPDATE requests
+  SET status = 'draft', started_at = NULL, duration_ms = NULL, updated_at = ?
+  WHERE id = ? AND status = 'working'
+`
+
 function cleanPrompt(prompt: string): string {
   const clean = prompt.trim()
   if (!clean) {
@@ -138,4 +166,48 @@ export function removeRequest(db: Database.Database, id: string): void {
   if (result.changes === 0) {
     throw new Error('Pedido no encontrado')
   }
+}
+
+/** Every draft of a note that isn't in the trash starts working; returns them. */
+export function sendDrafts(
+  db: Database.Database,
+  durationOf: (agentName: string) => number,
+  now = Date.now()
+): AgentRequest[] {
+  return db.transaction(() => {
+    const drafts = db.prepare(sendableSql).all() as AgentRequest[]
+    return drafts.map(({ id, agentName }) => {
+      db.prepare(startSql).run(now, durationOf(agentName), now, id)
+      return getRequest(db, id) as AgentRequest
+    })
+  })()
+}
+
+/** Leaves a working request for review; `original` is the text the proposal was made from. */
+export function finishRequest(
+  db: Database.Database,
+  id: string,
+  result: string,
+  original: string,
+  now = Date.now()
+): AgentRequest | undefined {
+  const { changes } = db.prepare(finishSql).run(result, original, now, now, id)
+  return changes > 0 ? getRequest(db, id) : undefined
+}
+
+export function returnToDraft(
+  db: Database.Database,
+  id: string,
+  now = Date.now()
+): AgentRequest | undefined {
+  const { changes } = db.prepare(returnSql).run(now, id)
+  return changes > 0 ? getRequest(db, id) : undefined
+}
+
+/** Every working request goes back to draft; returns them. */
+export function stopRequests(db: Database.Database, now = Date.now()): AgentRequest[] {
+  return db.transaction(() => {
+    const working = db.prepare(workingSql).all() as { id: string }[]
+    return working.map(({ id }) => returnToDraft(db, id, now) as AgentRequest)
+  })()
 }
