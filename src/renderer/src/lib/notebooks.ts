@@ -4,6 +4,18 @@ export function childrenOf(notebooks: Notebook[], parentId: string | null): Note
   return notebooks.filter((nb) => nb.parentId === parentId)
 }
 
+/** The notebook and the ones it is in, from the root down. */
+export function pathTo(notebooks: Notebook[], id: string | null): Notebook[] {
+  const path: Notebook[] = []
+  let current = notebooks.find((nb) => nb.id === id)
+  while (current) {
+    path.unshift(current)
+    const parentId = current.parentId
+    current = notebooks.find((nb) => nb.id === parentId)
+  }
+  return path
+}
+
 export function subtreeIds(notebooks: Notebook[], id: string): Set<string> {
   const ids = new Set([id])
   for (const current of ids) {

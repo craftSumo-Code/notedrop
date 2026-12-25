@@ -40,6 +40,9 @@
   --color-agent-700-fg: #ffffff;
   --color-agent-900: #1c2145;
 
+  /* Línea que une los pedidos con su nota */
+  --color-guide: #1d5563;
+
   /* Botón primario */
   --color-btn: #2177b5;
   --color-btn-hover: #186195;
@@ -143,6 +146,8 @@
     --color-agent-700: #c9caee;
     --color-agent-700-fg: #2a2e6b;
     --color-agent-900: #dddbee;
+
+    --color-guide: #8faaa9;
 
     --color-btn: #2177b5;
     --color-btn-hover: #186195;

@@ -9,7 +9,7 @@ type Props = {
   onSubmit: (prompt: string) => Promise<void>
   onCancel: () => void
   /** The box changes the height of the editor's content each time it is drawn. */
-  onRender: () => void
+  onRender?: () => void
 }
 
 export default function RequestBox({
@@ -33,7 +33,7 @@ export default function RequestBox({
   }, [])
 
   useLayoutEffect(() => {
-    onRender()
+    onRender?.()
   })
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {

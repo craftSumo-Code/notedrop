@@ -45,6 +45,37 @@ export function draftsByNote(requests: AgentRequest[], notes: Note[]): Map<strin
   return drafts
 }
 
+export type NoteGroup = { note: Note; requests: AgentRequest[] }
+
+/**
+ * Puts each request under its note, in the order of its lines, with the last edited note first.
+ * Notes in the trash don't show.
+ */
+export function groupByNote(requests: AgentRequest[], notes: Note[]): NoteGroup[] {
+  return notes
+    .filter((n) => n.deletedAt === null)
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .flatMap((note) => {
+      const own = requests.filter((r) => r.noteId === note.id).sort((a, b) => a.line - b.line)
+      return own.length > 0 ? [{ note, requests: own }] : []
+    })
+}
+
+export function groupsSummary(groups: NoteGroup[]): string {
+  const total = groups.reduce((sum, group) => sum + group.requests.length, 0)
+  const requests = `${total} ${total === 1 ? 'pedido' : 'pedidos'}`
+  return `${requests} en ${groups.length} ${groups.length === 1 ? 'nota' : 'notas'}`
+}
+
+/** A copy of the set with the id added or, if it was there, taken out. */
+export function toggled(ids: ReadonlySet<string>, id: string): Set<string> {
+  const next = new Set(ids)
+  if (!next.delete(id)) {
+    next.add(id)
+  }
+  return next
+}
+
 /** What the bar under the editor says, seen from a note; null without drafts. */
 export function draftSummary(
   drafts: ReadonlyMap<string, number>,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Notebook } from '../../../shared/types'
-import { childrenOf, flattenTree, subtreeIds, withSubtreeCounts } from './notebooks'
+import { childrenOf, flattenTree, pathTo, subtreeIds, withSubtreeCounts } from './notebooks'
 
 const notebooks: Notebook[] = [
   { id: 'A', name: 'A', parentId: null, icon: null },
@@ -59,5 +59,17 @@ describe('flattenTree', () => {
 
   it('saltea los excluidos y todo lo que cuelga de ellos', () => {
     expect(flattenTree(notebooks, new Set(['B'])).map((e) => e.notebook.id)).toEqual(['A', 'D'])
+  })
+})
+
+describe('pathTo', () => {
+  it('va desde la raíz hasta el notebook', () => {
+    expect(pathTo(notebooks, 'C').map((nb) => nb.id)).toEqual(['A', 'B', 'C'])
+    expect(pathTo(notebooks, 'D').map((nb) => nb.id)).toEqual(['D'])
+  })
+
+  it('sin notebook no hay camino', () => {
+    expect(pathTo(notebooks, null)).toEqual([])
+    expect(pathTo(notebooks, 'no está')).toEqual([])
   })
 })

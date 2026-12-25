@@ -8,8 +8,11 @@ import {
   defaultAgentView,
   draftsByNote,
   draftSummary,
+  groupByNote,
+  groupsSummary,
   pendingLabel,
-  pendingTotal
+  pendingTotal,
+  toggled
 } from './agentViews'
 
 function note(id: string, deletedAt: number | null = null): Note {
@@ -141,5 +144,73 @@ describe('borradores por nota', () => {
 
   it('sin borradores no hay barra', () => {
     expect(draftSummary(new Map(), 'a')).toBeNull()
+  })
+})
+
+describe('pedidos agrupados por nota', () => {
+  const edited = (id: string, updatedAt: number, deletedAt: number | null = null): Note => ({
+    ...note(id, deletedAt),
+    updatedAt
+  })
+  const at = (noteId: string, line: number): AgentRequest => ({
+    ...request(noteId, 'draft'),
+    id: `${noteId}-${line}`,
+    line
+  })
+  const shape = (requests: AgentRequest[], notes: Note[]): [string, number[]][] =>
+    groupByNote(requests, notes).map((g) => [g.note.id, g.requests.map((r) => r.line)])
+
+  it('pone primero la nota editada más recientemente y ordena sus pedidos por línea', () => {
+    const notes = [edited('vieja', 1), edited('nueva', 3), edited('media', 2)]
+    const requests = [at('vieja', 1), at('nueva', 7), at('nueva', 3), at('nueva', 5)]
+
+    expect(shape(requests, notes)).toEqual([
+      ['nueva', [3, 5, 7]],
+      ['vieja', [1]]
+    ])
+  })
+
+  it('deja fuera las notas de la papelera, las que ya no están y las que no tienen pedidos', () => {
+    const notes = [edited('a', 1), edited('borrada', 2, 5), edited('sin', 3)]
+    const requests = [at('a', 1), at('borrada', 1), at('perdida', 1)]
+
+    expect(shape(requests, notes)).toEqual([['a', [1]]])
+    expect(shape([at('borrada', 1)], notes)).toEqual([])
+    expect(shape([], notes)).toEqual([])
+  })
+
+  it('agrupa lo que recibe, sea cual sea su estado', () => {
+    const groups = groupByNote([request('a', 'working'), request('a', 'review')], [note('a')])
+
+    expect(groups[0].requests.map((r) => r.status)).toEqual(['working', 'review'])
+  })
+
+  it.each<[[string, number][], string]>([
+    [[['a', 1]], '1 pedido en 1 nota'],
+    [[['a', 3]], '3 pedidos en 1 nota'],
+    [
+      [
+        ['a', 3],
+        ['b', 1]
+      ],
+      '4 pedidos en 2 notas'
+    ]
+  ])('cuenta %j', (perNote, text) => {
+    const requests = perNote.flatMap(([id, total]) =>
+      Array.from({ length: total }, (_, i) => at(id, i + 1))
+    )
+
+    expect(groupsSummary(groupByNote(requests, [note('a'), note('b')]))).toBe(text)
+  })
+
+  it('plegar agrega el id y desplegar lo quita, sin tocar el conjunto anterior', () => {
+    const none = new Set<string>()
+    const folded = toggled(none, 'a')
+
+    expect([...folded]).toEqual(['a'])
+    expect([...toggled(folded, 'b')]).toEqual(['a', 'b'])
+    expect([...toggled(folded, 'a')]).toEqual([])
+    expect([...none]).toEqual([])
+    expect([...folded]).toEqual(['a'])
   })
 })

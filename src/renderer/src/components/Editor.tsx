@@ -109,6 +109,8 @@ type Props = NavProps & {
   onCreateRequest: (noteId: string, line: number, original: string, prompt: string) => Promise<void>
   onUpdateRequest: (id: string, prompt: string) => Promise<void>
   onRemoveRequest: (id: string) => Promise<void>
+  onViewDrafts: () => void
+  onSendAll: () => void
   onChange: (changes: Partial<NoteChanges>, marks?: MarkReport[]) => void
   onMove: (notebookId: string) => void
   onAddTag: (tagId: string) => void
@@ -133,6 +135,8 @@ export default function Editor({
   onCreateRequest,
   onUpdateRequest,
   onRemoveRequest,
+  onViewDrafts,
+  onSendAll,
   onChange,
   onMove,
   onAddTag,
@@ -403,7 +407,7 @@ export default function Editor({
           )}
         </div>
       </div>
-      {summary && <DraftsBar {...summary} />}
+      {summary && <DraftsBar {...summary} onViewDrafts={onViewDrafts} onSendAll={onSendAll} />}
     </div>
   )
 }

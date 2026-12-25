@@ -1,10 +1,14 @@
 import { useEffect } from 'react'
 import { SidebarSimpleIcon } from '@phosphor-icons/react'
+import type { Note, Notebook, AgentRequest } from '../../../../shared/types'
+import { groupByNote, groupsSummary } from '../../lib/agentViews'
 import type { AgentView } from '../../lib/agentViews'
 import { iconBtn } from '../../lib/iconButton'
 import { ExpandButton, NavButtons } from '../ToolbarButtons'
 import type { NavProps } from '../ToolbarButtons'
 import Tooltip from '../Tooltip'
+import DraftsList from './DraftsList'
+import SendAllButton from './SendAllButton'
 import { agentViewInfo } from './views'
 
 const isMac = navigator.userAgent.includes('Mac')
@@ -16,6 +20,13 @@ type Props = NavProps & {
   sidebarVisible: boolean
   onToggleSidebar: () => void
   onNewNote: () => void
+  requests: AgentRequest[]
+  notes: Note[]
+  notebooks: Notebook[]
+  onOpenNote: (note: Note) => void
+  onUpdateRequest: (id: string, prompt: string) => Promise<void>
+  onRemoveRequest: (id: string) => Promise<void>
+  onSendAll: () => void
 }
 
 export default function AgentsPanel({
@@ -25,9 +36,23 @@ export default function AgentsPanel({
   sidebarVisible,
   onToggleSidebar,
   onNewNote,
+  requests,
+  notes,
+  notebooks,
+  onOpenNote,
+  onUpdateRequest,
+  onRemoveRequest,
+  onSendAll,
   ...nav
 }: Props): React.JSX.Element {
   const { label, icon: ViewIcon, empty } = agentViewInfo[view]
+  const drafts =
+    view === 'drafts'
+      ? groupByNote(
+          requests.filter((r) => r.status === 'draft'),
+          notes
+        )
+      : []
 
   // The note list, which owns the "new note" button, is not on screen here
   useEffect(() => {
@@ -43,8 +68,8 @@ export default function AgentsPanel({
   return (
     <div className="flex h-full flex-col">
       <header
-        className={`drag flex h-16 shrink-0 items-center gap-3 border-b border-border px-3 ${
-          (expanded || !sidebarVisible) && isMac ? 'pl-20' : ''
+        className={`drag flex h-16 shrink-0 items-center gap-3 border-b border-border pr-5 ${
+          (expanded || !sidebarVisible) && isMac ? 'pl-20' : 'pl-3'
         }`}
       >
         <div className="flex items-center gap-1">
@@ -65,8 +90,30 @@ export default function AgentsPanel({
         </div>
         <ViewIcon size={20} className="shrink-0 text-agent-300" />
         <h2 className="truncate text-[17px] font-semibold">{label}</h2>
+        {drafts.length > 0 && (
+          <>
+            <span className="min-w-0 flex-1 truncate text-13 text-muted">
+              {groupsSummary(drafts)}
+            </span>
+            <SendAllButton onClick={onSendAll} />
+          </>
+        )}
       </header>
-      <p className="flex flex-1 items-center justify-center px-6 text-center text-muted">{empty}</p>
+      {drafts.length > 0 ? (
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
+          <DraftsList
+            groups={drafts}
+            notebooks={notebooks}
+            onOpenNote={onOpenNote}
+            onUpdate={onUpdateRequest}
+            onRemove={onRemoveRequest}
+          />
+        </div>
+      ) : (
+        <p className="flex flex-1 items-center justify-center px-6 text-center text-muted">
+          {empty}
+        </p>
+      )}
     </div>
   )
 }

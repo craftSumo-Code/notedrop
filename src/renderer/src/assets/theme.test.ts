@@ -103,6 +103,13 @@ describe('contraste del tema', () => {
   it.each([
     ['oscuro', dark],
     ['claro', light]
+  ])('en %s la línea que une los pedidos se distingue del fondo', (_, theme) => {
+    expect(contrast(theme['guide'], theme['bg'])).toBeGreaterThanOrEqual(2)
+  })
+
+  it.each([
+    ['oscuro', dark],
+    ['claro', light]
   ])('en %s el texto blanco del botón primario llega a 4,5:1', (_, theme) => {
     expectReadable({ ...theme, white: '#ffffff' }, ['white'], ['btn', 'btn-hover', 'btn-active'])
   })
