@@ -28,6 +28,9 @@ import { formatDate } from '../lib/formatDate'
 import Preview from './Preview'
 import Tooltip from './Tooltip'
 import MarkdownEditor from './MarkdownEditor'
+import DraftsBar from './agents/DraftsBar'
+import { draftSummary } from '../lib/agentViews'
+import type { MarkReport } from '../lib/requestMarks'
 import ContextMenu from './ContextMenu'
 import type { MenuEntry } from './ContextMenu'
 import { ExpandButton, NavButtons } from './ToolbarButtons'
@@ -101,8 +104,12 @@ type Props = NavProps & {
   notebooks: Notebook[]
   tags: Tag[]
   requests: AgentRequest[]
+  /** Drafts of each note that is not in the trash. */
+  drafts: ReadonlyMap<string, number>
   onCreateRequest: (noteId: string, line: number, original: string, prompt: string) => Promise<void>
-  onChange: (changes: Partial<NoteChanges>) => void
+  onUpdateRequest: (id: string, prompt: string) => Promise<void>
+  onRemoveRequest: (id: string) => Promise<void>
+  onChange: (changes: Partial<NoteChanges>, marks?: MarkReport[]) => void
   onMove: (notebookId: string) => void
   onAddTag: (tagId: string) => void
   onRemoveTag: (tagId: string) => void
@@ -122,7 +129,10 @@ export default function Editor({
   notebooks,
   tags,
   requests,
+  drafts,
   onCreateRequest,
+  onUpdateRequest,
+  onRemoveRequest,
   onChange,
   onMove,
   onAddTag,
@@ -176,9 +186,11 @@ export default function Editor({
     }
   ]
   const available = tags.filter((t) => !note.tags.some((nt) => nt.id === t.id))
-  const requested = requests
-    .filter((r) => r.noteId === note.id && r.status !== 'accepted' && r.status !== 'discarded')
-    .map((r) => r.original)
+  const pendingRequests = requests.filter(
+    (r) => r.noteId === note.id && r.status !== 'accepted' && r.status !== 'discarded'
+  )
+  const summary =
+    view !== 'preview' && note.deletedAt === null ? draftSummary(drafts, note.id) : null
 
   return (
     <div className="flex h-full flex-col">
@@ -369,12 +381,14 @@ export default function Editor({
             <MarkdownEditor
               key={`body-${note.id}`}
               defaultValue={note.body}
-              onChange={(body) => onChange({ body })}
+              onChange={(body, marks) => onChange({ body }, marks)}
               requests={{
                 enabled: note.deletedAt === null,
-                taken: requested,
+                items: pendingRequests,
                 onCreate: (line, original, prompt) =>
-                  onCreateRequest(note.id, line, original, prompt)
+                  onCreateRequest(note.id, line, original, prompt),
+                onUpdate: onUpdateRequest,
+                onRemove: onRemoveRequest
               }}
             />
           )}
@@ -389,6 +403,7 @@ export default function Editor({
           )}
         </div>
       </div>
+      {summary && <DraftsBar {...summary} />}
     </div>
   )
 }

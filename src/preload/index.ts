@@ -41,7 +41,7 @@ const api: Api = {
     list: () => ipcRenderer.invoke('requests:list'),
     create: (noteId, line, original, prompt) =>
       ipcRenderer.invoke('requests:create', noteId, line, original, prompt),
-    update: (id, prompt) => ipcRenderer.invoke('requests:update', id, prompt),
+    update: (id, changes) => ipcRenderer.invoke('requests:update', id, changes),
     remove: (id) => ipcRenderer.invoke('requests:remove', id)
   }
 }

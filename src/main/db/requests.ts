@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto'
 import type Database from 'better-sqlite3'
-import type { AgentRequest } from '../../shared/types'
+import type { AgentRequest, RequestChanges } from '../../shared/types'
 import { chooseAgent } from '../agents/choose'
 import { listAgents } from './agents'
 import { getNote } from './notes'
@@ -32,7 +32,9 @@ const insertSql = `
 `
 
 const updateSql = `
-  UPDATE requests SET prompt = ?, agent_id = ?, agent_name = ?, updated_at = ? WHERE id = ?
+  UPDATE requests
+  SET prompt = ?, agent_id = ?, agent_name = ?, line = ?, original = ?, updated_at = ?
+  WHERE id = ?
 `
 
 const deleteSql = `
@@ -46,6 +48,12 @@ function cleanPrompt(prompt: string): string {
   }
 
   return clean
+}
+
+function checkLine(line: number): void {
+  if (!Number.isInteger(line) || line < 1) {
+    throw new Error('Línea no válida')
+  }
 }
 
 function agentFor(db: Database.Database, prompt: string): { id: string | null; name: string } {
@@ -69,9 +77,7 @@ export function createRequest(
   now = Date.now()
 ): AgentRequest {
   const clean = cleanPrompt(prompt)
-  if (!Number.isInteger(line) || line < 1) {
-    throw new Error('Línea no válida')
-  }
+  checkLine(line)
 
   const note = getNote(db, noteId)
   if (!note) {
@@ -88,19 +94,41 @@ export function createRequest(
   return getRequest(db, id) as AgentRequest
 }
 
+/** The agent is picked again only when what was asked changes. */
 export function updateRequest(
   db: Database.Database,
   id: string,
-  prompt: string,
+  changes: string | RequestChanges,
   now = Date.now()
 ): AgentRequest {
-  const clean = cleanPrompt(prompt)
-  if (!getRequest(db, id)) {
+  const { prompt, line, original } = typeof changes === 'string' ? { prompt: changes } : changes
+  const clean = prompt === undefined ? undefined : cleanPrompt(prompt)
+  if (line !== undefined) {
+    checkLine(line)
+  }
+  if (original !== undefined && !original.trim()) {
+    throw new Error('Falta el texto del párrafo')
+  }
+  if (clean === undefined && line === undefined && original === undefined) {
+    throw new Error('No hay nada que cambiar')
+  }
+
+  const current = getRequest(db, id)
+  if (!current) {
     throw new Error('Pedido no encontrado')
   }
 
-  const agent = agentFor(db, clean)
-  db.prepare(updateSql).run(clean, agent.id, agent.name, now, id)
+  const agent =
+    clean === undefined ? { id: current.agentId, name: current.agentName } : agentFor(db, clean)
+  db.prepare(updateSql).run(
+    clean ?? current.prompt,
+    agent.id,
+    agent.name,
+    line ?? current.line,
+    original ?? current.original,
+    now,
+    id
+  )
 
   return getRequest(db, id) as AgentRequest
 }

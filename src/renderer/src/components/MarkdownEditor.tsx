@@ -16,15 +16,20 @@ import { externalChange, replaceText, textChange } from '../lib/editorText'
 import { continueList } from '../lib/lists'
 import { applyCommand, filterCommands, slashQuery } from '../lib/slash'
 import type { SlashCommand } from '../lib/slash'
+import type { MarkReport } from '../lib/requestMarks'
 import RequestBox from './agents/RequestBox'
+import RequestRow from './agents/RequestRow'
 import {
   closeBox,
   configureRequests,
+  draftRows,
+  editRequest,
+  markReports,
   openBlock,
   paragraphRequests,
   requestsField
 } from './agents/paragraphRequests'
-import type { OpenBox } from './agents/paragraphRequests'
+import type { DraftRow, NoteRequest, OpenBox } from './agents/paragraphRequests'
 
 type Slash = { start: number; query: string; active: number; top: number; left: number }
 
@@ -36,14 +41,17 @@ export type MarkdownEditorHandle = {
 export type ParagraphRequests = {
   /** False for a note in the trash. */
   enabled: boolean
-  /** Text of the paragraphs that already have a request. */
-  taken: string[]
+  /** Pending requests of the note. */
+  items: NoteRequest[]
   onCreate: (line: number, original: string, prompt: string) => Promise<void>
+  onUpdate: (id: string, prompt: string) => Promise<void>
+  onRemove: (id: string) => Promise<void>
 }
 
 type Props = {
   defaultValue: string
-  onChange: (body: string) => void
+  /** `marks` says where each draft ended up after the edit. */
+  onChange: (body: string, marks: MarkReport[]) => void
   requests: ParagraphRequests
   ref?: React.Ref<MarkdownEditorHandle>
 }
@@ -88,7 +96,10 @@ function edit(view: EditorView, result: { text: string; caret: number }, userEve
   })
 }
 
-/** Markdown editor with a "/" command menu under the caret and a "+" beside each paragraph. */
+/**
+ * Markdown editor with a "/" command menu under the caret, a "+" beside each paragraph and the
+ * drafts of the note under theirs.
+ */
 export default function MarkdownEditor({
   defaultValue,
   onChange,
@@ -105,7 +116,13 @@ export default function MarkdownEditor({
   const active = slash ? Math.min(slash.active, commands.length - 1) : -1
   const activeId = commands[active] ? `slash-${commands[active].id}` : undefined
   const [box, setBox] = useState<OpenBox | null>(null)
-  const takenKey = JSON.stringify(requests.taken)
+  const [rows, setRows] = useState<DraftRow[]>([])
+  const itemsRef = useRef(requests.items)
+  // Positions are followed by the editor itself: only these changes have to reach it
+  const itemsKey = JSON.stringify(
+    requests.items.map(({ id, prompt, status }) => [id, prompt, status])
+  )
+  const editing = requests.items.find((item) => item.id === box?.editing)
 
   // The ref is read by the editor's key handler, which can run before React renders again
   const setSlash = useCallback((next: Slash | null): void => {
@@ -133,11 +150,15 @@ export default function MarkdownEditor({
     view?.focus()
   }
 
-  const addRequest = async (host: HTMLElement, prompt: string): Promise<void> => {
+  const saveRequest = async ({ host, editing }: OpenBox, prompt: string): Promise<void> => {
     const view = viewRef.current
     const block = view && openBlock(view.state)
     if (!view || !block) return
-    await requests.onCreate(block.line, block.text, prompt)
+    if (editing === null) {
+      await requests.onCreate(block.line, block.text, prompt)
+    } else {
+      await requests.onUpdate(editing, prompt)
+    }
     if (viewRef.current !== view) return
     if (view.state.field(requestsField).open?.host === host) {
       view.dispatch({ effects: closeBox.of(null) })
@@ -147,6 +168,18 @@ export default function MarkdownEditor({
       view.focus()
     }
   }
+
+  const removeRequest = async (id: string): Promise<void> => {
+    try {
+      await requests.onRemove(id)
+    } catch {
+      // The row stays as it was
+      return
+    }
+    viewRef.current?.focus()
+  }
+
+  const measure = (): void => viewRef.current?.requestMeasure()
 
   useImperativeHandle(
     ref,
@@ -161,6 +194,7 @@ export default function MarkdownEditor({
 
   useLayoutEffect(() => {
     onChangeRef.current = onChange
+    itemsRef.current = requests.items
   })
 
   useLayoutEffect(() => {
@@ -215,6 +249,15 @@ export default function MarkdownEditor({
     const ignoreEmptyCopy = (_: ClipboardEvent, view: EditorView): boolean =>
       view.state.selection.main.empty
 
+    let shownRows = ''
+    const showRows = (state: EditorState): void => {
+      const next = draftRows(state)
+      const key = JSON.stringify(next.map(({ id, prompt, number }) => [id, prompt, number]))
+      if (key === shownRows) return
+      shownRows = key
+      setRows(next)
+    }
+
     const view = new EditorView({
       parent: hostRef.current!,
       state: EditorState.create({
@@ -247,12 +290,13 @@ export default function MarkdownEditor({
           EditorView.updateListener.of(({ view, state, startState, docChanged, transactions }) => {
             const { open } = state.field(requestsField)
             if (open?.host !== startState.field(requestsField).open?.host) setBox(open)
+            showRows(state)
             if (!docChanged) return
             if (transactions.some((tr) => tr.annotation(externalChange))) {
               setSlash(null)
               return
             }
-            onChangeRef.current(view.state.doc.toString())
+            onChangeRef.current(view.state.doc.toString(), markReports(state))
             update(view)
           }),
           theme
@@ -265,13 +309,14 @@ export default function MarkdownEditor({
       viewRef.current = null
       view.destroy()
       setBox(null)
+      setRows([])
     }
   }, [initialValue, run, setSlash])
 
   useLayoutEffect(() => {
-    const config = { enabled: requests.enabled, taken: new Set<string>(JSON.parse(takenKey)) }
+    const config = { enabled: requests.enabled, items: itemsRef.current }
     viewRef.current?.dispatch({ effects: configureRequests.of(config) })
-  }, [initialValue, requests.enabled, takenKey])
+  }, [initialValue, requests.enabled, itemsKey])
 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: menuAttributes.reconfigure(menuState(activeId)) })
@@ -288,12 +333,26 @@ export default function MarkdownEditor({
       {box &&
         createPortal(
           <RequestBox
-            onSubmit={(prompt) => addRequest(box.host, prompt)}
+            initialPrompt={editing?.prompt}
+            submitLabel={box.editing === null ? 'Agregar' : 'Guardar'}
+            onSubmit={(prompt) => saveRequest(box, prompt)}
             onCancel={cancelRequest}
-            onRender={() => viewRef.current?.requestMeasure()}
+            onRender={measure}
           />,
           box.host
         )}
+      {rows.map((row) =>
+        createPortal(
+          <RequestRow
+            number={row.number}
+            prompt={row.prompt}
+            onEdit={() => viewRef.current && editRequest(viewRef.current, row.id)}
+            onRemove={() => removeRequest(row.id)}
+          />,
+          row.host,
+          row.id
+        )
+      )}
       {slash && commands.length > 0 && (
         <div
           style={{ top: slash.top, left: slash.left }}

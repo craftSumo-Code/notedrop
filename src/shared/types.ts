@@ -27,6 +27,11 @@ export type AgentRequest = {
   updatedAt: number
 }
 
+/** Where the paragraph of a request is now: its first line and its text. */
+export type RequestPlace = { line: number; original: string }
+
+export type RequestChanges = { prompt?: string } & Partial<RequestPlace>
+
 export const noteStatuses = ['none', 'active', 'onHold', 'completed', 'dropped'] as const
 export type NoteStatus = (typeof noteStatuses)[number]
 
@@ -115,7 +120,8 @@ export type Api = {
       original: string,
       prompt: string
     ) => Promise<AgentRequest>
-    update: (id: string, prompt: string) => Promise<AgentRequest>
+    /** A string changes what was asked, which picks the agent again. */
+    update: (id: string, changes: string | RequestChanges) => Promise<AgentRequest>
     remove: (id: string) => Promise<void>
   }
 }

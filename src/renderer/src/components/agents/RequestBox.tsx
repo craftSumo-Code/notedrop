@@ -2,6 +2,9 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import Robot from './Robot'
 
 type Props = {
+  /** Text the field starts with, when a request is being edited. */
+  initialPrompt?: string
+  submitLabel?: string
   /** Rejects when the request could not be saved. */
   onSubmit: (prompt: string) => Promise<void>
   onCancel: () => void
@@ -9,8 +12,14 @@ type Props = {
   onRender: () => void
 }
 
-export default function RequestBox({ onSubmit, onCancel, onRender }: Props): React.JSX.Element {
-  const [prompt, setPrompt] = useState('')
+export default function RequestBox({
+  initialPrompt = '',
+  submitLabel = 'Agregar',
+  onSubmit,
+  onCancel,
+  onRender
+}: Props): React.JSX.Element {
+  const [prompt, setPrompt] = useState(initialPrompt)
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
@@ -107,7 +116,7 @@ export default function RequestBox({ onSubmit, onCancel, onRender }: Props): Rea
             className="h-[34px] rounded-md bg-agent-500 px-4 text-13 font-semibold text-agent-500-fg
               focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50"
           >
-            Agregar
+            {submitLabel}
           </button>
         </div>
       </div>

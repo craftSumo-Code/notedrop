@@ -25,7 +25,7 @@ import {
 } from './db/notebooks'
 import { createTag, listTags, tagNote, untagNote } from './db/tags'
 import { createRequest, listRequests, removeRequest, updateRequest } from './db/requests'
-import type { NoteChanges, NoteStatus } from '../shared/types'
+import type { NoteChanges, NoteStatus, RequestChanges } from '../shared/types'
 
 // Tests pass their own database; keep their window state (localStorage) next to it
 if (process.env['NOTEDROP_DB']) {
@@ -44,6 +44,21 @@ function numberArg(value: unknown, name: string): number {
     throw new Error(`Argumento no válido: ${name}`)
   }
   return value
+}
+
+function requestChanges(value: unknown): string | RequestChanges {
+  if (typeof value === 'string') {
+    return value
+  }
+  if (typeof value !== 'object' || value === null) {
+    throw new Error('Argumento no válido: pedido')
+  }
+  const { prompt, line, original } = value as Record<string, unknown>
+  return {
+    prompt: prompt === undefined ? undefined : stringArg(prompt, 'pedido'),
+    line: line === undefined ? undefined : numberArg(line, 'línea'),
+    original: original === undefined ? undefined : stringArg(original, 'párrafo')
+  }
 }
 
 // Same as --color-bg in each theme: the window paints it before the page does
@@ -170,8 +185,8 @@ app.whenReady().then(() => {
         stringArg(prompt, 'pedido')
       )
   )
-  ipcMain.handle('requests:update', (_event, id: unknown, prompt: unknown) =>
-    updateRequest(db, stringArg(id, 'id'), stringArg(prompt, 'pedido'))
+  ipcMain.handle('requests:update', (_event, id: unknown, changes: unknown) =>
+    updateRequest(db, stringArg(id, 'id'), requestChanges(changes))
   )
   ipcMain.handle('requests:remove', (_event, id: unknown) => removeRequest(db, stringArg(id, 'id')))
   app.on('will-quit', () => db.close())

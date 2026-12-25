@@ -6,7 +6,14 @@ import type { ViewMode } from './components/Editor'
 import AgentsPanel from './components/agents/AgentsPanel'
 import AgentsSidebar from './components/agents/AgentsSidebar'
 import RobotButton from './components/agents/RobotButton'
-import { agentViewFromKey, agentViewKey, countRequests, defaultAgentView } from './lib/agentViews'
+import {
+  agentViewFromKey,
+  agentViewKey,
+  countRequests,
+  defaultAgentView,
+  draftsByNote
+} from './lib/agentViews'
+import type { MarkReport } from './lib/requestMarks'
 import { countNotes } from './lib/counts'
 import { searchNotes } from './lib/search'
 import { nextSort, parseSort, sortNotes } from './lib/sort'
@@ -21,6 +28,7 @@ import type {
   NoteChanges,
   NoteStatus,
   Notebook,
+  RequestPlace,
   Tag
 } from '../../shared/types'
 import { statusFromKey, statusLabels } from './lib/status'
@@ -31,6 +39,14 @@ const SIDEBAR_MIN = 200
 const SIDEBAR_MAX = 400
 const SIDEBAR_KEY = 'sidebarWidth'
 const SIDEBAR_VISIBLE_KEY = 'sidebarVisible'
+
+/** What is waiting to be saved of a note: its text and where its drafts ended up. */
+type Pending = {
+  id: string
+  changes: NoteChanges
+  moves: Map<string, RequestPlace>
+  removals: Set<string>
+}
 
 function clampWidth(width: number): number {
   return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(width)))
@@ -189,7 +205,7 @@ function App(): React.JSX.Element {
       // Width just won't be remembered
     }
   }
-  const pending = useRef<{ id: string; changes: NoteChanges } | null>(null)
+  const pending = useRef<Pending | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const selectedNotebook = notebooks.find((nb) => nb.id === selected)
   const selectedTag = tags.find((t) => t.id === selected)
@@ -198,6 +214,7 @@ function App(): React.JSX.Element {
   const selectedNote = visibleNotes.find((n) => n.id === selectedId)
   const agentView = agentViewFromKey(selected)
   const pendingRequests = countRequests(requests, notes)
+  const drafts = draftsByNote(requests, notes)
 
   useEffect(() => {
     try {
@@ -267,9 +284,39 @@ function App(): React.JSX.Element {
 
     const { id, updatedAt } = await window.api.notes.update(current.id, current.changes)
     setNotes((list) => withSaved(list, id, { updatedAt }))
+    await saveRequests(current)
   }
 
-  const handleChange = (changes: Partial<NoteChanges>): void => {
+  const forgetRequest = (id: string): void => {
+    pending.current?.moves.delete(id)
+    pending.current?.removals.delete(id)
+    setRequests((list) => list.filter((r) => r.id !== id))
+  }
+
+  // A request that fails must not stop the others, nor what was waiting for the note to be saved
+  const saveRequests = async ({ moves, removals }: Pending): Promise<void> => {
+    for (const id of removals) {
+      try {
+        await window.api.requests.remove(id)
+        forgetRequest(id)
+      } catch {
+        // It stays; the next edit of the note tries again
+      }
+    }
+    for (const [id, place] of moves) {
+      if (removals.has(id)) continue
+      try {
+        await window.api.requests.update(id, place)
+      } catch {
+        // It was removed meanwhile
+      }
+    }
+  }
+
+  const withMoves = (list: AgentRequest[], moves?: Map<string, RequestPlace>): AgentRequest[] =>
+    list.map((r) => ({ ...r, ...moves?.get(r.id) }))
+
+  const handleChange = (changes: Partial<NoteChanges>, marks: MarkReport[] = []): void => {
     if (!selectedNote) {
       return
     }
@@ -284,8 +331,25 @@ function App(): React.JSX.Element {
       ...pending.current?.changes,
       ...changes
     }
-    pending.current = { id: selectedNote.id, changes: next }
+    const moves = new Map(pending.current?.moves)
+    const removals = new Set(pending.current?.removals)
+    for (const { id, removed, place } of marks) {
+      if (removed) {
+        removals.add(id)
+      } else {
+        removals.delete(id)
+      }
+      const known = moves.get(id) ?? requests.find((r) => r.id === id)
+      if (place && known && (known.line !== place.line || known.original !== place.original)) {
+        moves.set(id, place)
+      }
+    }
+    pending.current = { id: selectedNote.id, changes: next, moves, removals }
     setNotes((list) => list.map((n) => (n.id === selectedNote.id ? { ...n, ...next } : n)))
+    // Shown right away: the editor can be rebuilt before the save
+    if (moves.size > 0) {
+      setRequests((list) => withMoves(list, moves))
+    }
 
     if (timer.current) {
       clearTimeout(timer.current)
@@ -454,13 +518,27 @@ function App(): React.JSX.Element {
     original: string,
     prompt: string
   ): Promise<void> => {
+    await save()
     const created = await window.api.requests.create(noteId, line, original, prompt)
     try {
-      setRequests(await window.api.requests.list())
+      const list = await window.api.requests.list()
+      setRequests(withMoves(list, pending.current?.moves))
     } catch {
       // It was saved: failing to reload must not be reported as a failure to save
       setRequests((list) => [...list, created])
     }
+  }
+
+  const handleUpdateRequest = async (id: string, prompt: string): Promise<void> => {
+    const updated = await window.api.requests.update(id, prompt)
+    setRequests((list) =>
+      list.map((r) => (r.id === id ? { ...updated, line: r.line, original: r.original } : r))
+    )
+  }
+
+  const handleRemoveRequest = async (id: string): Promise<void> => {
+    await window.api.requests.remove(id)
+    forgetRequest(id)
   }
 
   const handleDuplicate = async (): Promise<void> => {
@@ -603,6 +681,7 @@ function App(): React.JSX.Element {
           <NoteList
             title={titleOf(selected, selectedNotebook, selectedTag)}
             notes={visibleNotes}
+            drafts={drafts}
             selectedId={selectedId}
             query={query}
             onSearch={setQuery}
@@ -640,7 +719,10 @@ function App(): React.JSX.Element {
             notebooks={notebooks}
             tags={tags}
             requests={requests}
+            drafts={drafts}
             onCreateRequest={handleCreateRequest}
+            onUpdateRequest={handleUpdateRequest}
+            onRemoveRequest={handleRemoveRequest}
             onChange={handleChange}
             onMove={handleMove}
             onAddTag={handleAddTag}

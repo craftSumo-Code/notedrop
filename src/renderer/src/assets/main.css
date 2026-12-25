@@ -71,6 +71,45 @@ body {
   border-bottom-right-radius: var(--radius-lg);
 }
 
+/* Paragraph with a draft: faint background, and its number where the "+" would be */
+.cm-editor .cm-line.cm-draft-line {
+  margin: 0 -14px;
+  padding: 0 14px;
+  background: var(--color-surface);
+  color: var(--color-strong);
+}
+
+.cm-editor .cm-line.cm-draft-first {
+  padding-top: 6px;
+  border-top-left-radius: var(--radius-lg);
+  border-top-right-radius: var(--radius-lg);
+}
+
+.cm-editor .cm-line.cm-draft-last {
+  padding-bottom: 6px;
+  border-bottom-left-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+
+.cm-editor .cm-line[data-request-number] {
+  position: relative;
+}
+
+/* Joined paragraphs stack their numbers */
+.cm-editor .cm-line[data-request-number]::before {
+  content: attr(data-request-number);
+  position: absolute;
+  top: 4px;
+  right: calc(100% + 10px);
+  min-width: 28px;
+  border-radius: 14px;
+  background: var(--color-agent-700);
+  color: var(--color-agent-700-fg);
+  font: 700 13px/28px var(--font-sans);
+  text-align: center;
+  white-space: pre;
+}
+
 .markdown {
   @apply text-sm leading-6 text-fg;
 }

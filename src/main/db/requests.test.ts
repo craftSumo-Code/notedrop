@@ -153,6 +153,61 @@ describe('pedidos', () => {
     expect(() => updateRequest(db, 'no-existe', 'Resumí')).toThrow('Pedido no encontrado')
   })
 
+  it('guarda la línea y el texto nuevos sin volver a elegir el agente', () => {
+    const request = createRequest(db, note, 1, 'Texto', 'Resumí esto', NOW)
+    db.prepare('DELETE FROM agents').run()
+
+    const updated = updateRequest(db, request.id, { line: 7, original: 'Otro\ntexto' }, NOW + 1)
+
+    expect(updated).toEqual({
+      ...request,
+      agentId: null,
+      line: 7,
+      original: 'Otro\ntexto',
+      updatedAt: NOW + 1
+    })
+    expect(listRequests(db)).toEqual([updated])
+  })
+
+  it('cambia la línea, el texto o el pedido por separado o juntos', () => {
+    const request = createRequest(db, note, 1, 'Texto', 'Resumí esto', NOW)
+
+    expect(updateRequest(db, request.id, { line: 3 })).toMatchObject({
+      line: 3,
+      original: 'Texto',
+      prompt: 'Resumí esto'
+    })
+    expect(updateRequest(db, request.id, { original: 'Nuevo' })).toMatchObject({
+      line: 3,
+      original: 'Nuevo'
+    })
+    expect(updateRequest(db, request.id, { prompt: ' Corregí ', line: 5 })).toMatchObject({
+      prompt: 'Corregí',
+      agentName: 'Corrector',
+      line: 5,
+      original: 'Nuevo'
+    })
+  })
+
+  it.each([
+    [{ line: 0 }, 'Línea no válida'],
+    [{ line: 1.5 }, 'Línea no válida'],
+    [{ original: '' }, 'Falta el texto del párrafo'],
+    [{ original: ' \n ' }, 'Falta el texto del párrafo'],
+    [{ prompt: '  ' }, 'Falta el pedido'],
+    [{ line: 2, original: '' }, 'Falta el texto del párrafo'],
+    [{}, 'No hay nada que cambiar']
+  ])('rechaza el cambio %j sin tocar el pedido', (changes, message) => {
+    const request = createRequest(db, note, 1, 'Texto', 'Resumí esto', NOW)
+
+    expect(() => updateRequest(db, request.id, changes)).toThrow(message)
+    expect(listRequests(db)).toEqual([request])
+  })
+
+  it('no cambia la ubicación de un pedido que no existe', () => {
+    expect(() => updateRequest(db, 'no-existe', { line: 2 })).toThrow('Pedido no encontrado')
+  })
+
   it('quita un pedido', () => {
     const kept = createRequest(db, note, 1, 'Uno', 'Resumí', NOW)
     const removed = createRequest(db, note, 3, 'Dos', 'Resumí', NOW + 1)

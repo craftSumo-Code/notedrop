@@ -205,11 +205,11 @@ test('el + abre la caja y Enter deja el pedido en borrador sin tocar el texto', 
     ])
     expect(await editorText(body)).toBe(TEXT)
 
-    // Changing a paragraph leaves it without a request of its own
+    // T6 makes the mark follow the paragraph, so changing it keeps its request and offers no "+"
     await line(page, 'Última línea').click()
     await page.keyboard.press('End')
     await page.keyboard.type(' final')
-    await expect(plus(page)).toHaveCount(1)
+    await expect(plus(page)).toHaveCount(0)
   })
 })
 

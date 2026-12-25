@@ -33,6 +33,38 @@ export function countRequests(requests: AgentRequest[], notes: Note[]): PendingC
   return counts
 }
 
+/** Drafts of each note that has any; notes in the trash don't count. */
+export function draftsByNote(requests: AgentRequest[], notes: Note[]): Map<string, number> {
+  const active = new Set(notes.filter((n) => n.deletedAt === null).map((n) => n.id))
+  const drafts = new Map<string, number>()
+  for (const { noteId, status } of requests) {
+    if (status === 'draft' && active.has(noteId)) {
+      drafts.set(noteId, (drafts.get(noteId) ?? 0) + 1)
+    }
+  }
+  return drafts
+}
+
+/** What the bar under the editor says, seen from a note; null without drafts. */
+export function draftSummary(
+  drafts: ReadonlyMap<string, number>,
+  noteId: string
+): { title: string; detail: string } | null {
+  const total = [...drafts.values()].reduce((sum, count) => sum + count, 0)
+  if (total === 0) {
+    return null
+  }
+  const here = drafts.get(noteId) ?? 0
+  const otherNotes = drafts.size - (here > 0 ? 1 : 0)
+  const detail = [
+    here > 0 && `${here} en esta nota`,
+    total > here && `${total - here} en ${otherNotes > 1 ? 'otras' : 'otra'}`
+  ]
+    .filter(Boolean)
+    .join(', ')
+  return { title: `${total} ${total === 1 ? 'pedido' : 'pedidos'} en borrador`, detail }
+}
+
 export function pendingTotal({ drafts, working, review }: PendingCounts): number {
   return drafts + working + review
 }

@@ -95,6 +95,14 @@ describe('contraste del tema', () => {
   it.each([
     ['oscuro', dark],
     ['claro', light]
+  ])('en %s la marca del borrador y la barra se leen', (_, theme) => {
+    expectReadable(theme, ['strong'], ['surface', 'agent-900'])
+    expectReadable(theme, ['agent-700-fg'], ['agent-700'])
+  })
+
+  it.each([
+    ['oscuro', dark],
+    ['claro', light]
   ])('en %s el texto blanco del botón primario llega a 4,5:1', (_, theme) => {
     expectReadable({ ...theme, white: '#ffffff' }, ['white'], ['btn', 'btn-hover', 'btn-active'])
   })

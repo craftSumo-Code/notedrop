@@ -6,6 +6,8 @@ import {
   agentViews,
   countRequests,
   defaultAgentView,
+  draftsByNote,
+  draftSummary,
   pendingLabel,
   pendingTotal
 } from './agentViews'
@@ -97,5 +99,47 @@ describe('vistas de agentes', () => {
     expect(pendingLabel({ drafts: 1, working: 3, review: 1 })).toBe(
       'Agentes: 3 en curso, 1 para revisar, 1 en borrador'
     )
+  })
+})
+
+describe('borradores por nota', () => {
+  it('cuenta solo los borradores de notas fuera de la papelera', () => {
+    const notes = [note('a'), note('b'), note('c', 1)]
+    const requests = [
+      request('a', 'draft'),
+      request('a', 'draft'),
+      request('b', 'working'),
+      request('c', 'draft')
+    ]
+
+    expect([...draftsByNote(requests, notes)]).toEqual([['a', 2]])
+  })
+
+  it.each<[[string, number][], string, string]>([
+    [[['a', 1]], '1 pedido en borrador', '1 en esta nota'],
+    [[['a', 3]], '3 pedidos en borrador', '3 en esta nota'],
+    [
+      [
+        ['a', 2],
+        ['b', 1]
+      ],
+      '3 pedidos en borrador',
+      '2 en esta nota, 1 en otra'
+    ],
+    [[['b', 2]], '2 pedidos en borrador', '2 en otra'],
+    [
+      [
+        ['b', 1],
+        ['c', 1]
+      ],
+      '2 pedidos en borrador',
+      '2 en otras'
+    ]
+  ])('la barra resume %j', (drafts, title, detail) => {
+    expect(draftSummary(new Map(drafts), 'a')).toEqual({ title, detail })
+  })
+
+  it('sin borradores no hay barra', () => {
+    expect(draftSummary(new Map(), 'a')).toBeNull()
   })
 })
