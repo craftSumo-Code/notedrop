@@ -52,6 +52,22 @@ function createWindow(): void {
     mainWindow.show()
   })
 
+  // The page only blocks the close when it couldn't save the last changes
+  mainWindow.webContents.on('will-prevent-unload', (event) => {
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: 'warning',
+      buttons: ['Volver a la nota', 'Cerrar sin guardar'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+      message: 'No se pudieron guardar los últimos cambios',
+      detail: 'Si cerrás ahora, se perderá lo último que escribiste.'
+    })
+    if (choice === 1) {
+      event.preventDefault()
+    }
+  })
+
   mainWindow.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
     return { action: 'deny' }
@@ -106,6 +122,14 @@ app.whenReady().then(() => {
   ipcMain.handle('notes:update', (_event, id: string, changes: NoteChanges) =>
     updateNote(db, id, changes)
   )
+  ipcMain.on('notes:updateSync', (event, id: string, changes: NoteChanges) => {
+    try {
+      updateNote(db, id, changes)
+      event.returnValue = true
+    } catch {
+      event.returnValue = false
+    }
+  })
   ipcMain.handle('notes:move', (_event, id: string, notebookId: string) =>
     moveNote(db, id, notebookId)
   )
