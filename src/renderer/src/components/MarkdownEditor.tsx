@@ -3,6 +3,7 @@ import { caretCoordinates } from '../lib/caret'
 import { continueList } from '../lib/lists'
 import { applyCommand, filterCommands, slashQuery } from '../lib/slash'
 import type { SlashCommand } from '../lib/slash'
+import { editTextarea, restoreCaret } from '../lib/textareaEdit'
 
 type Slash = { start: number; query: string; active: number; top: number; left: number }
 
@@ -37,11 +38,9 @@ export default function MarkdownEditor({ defaultValue, onChange }: Props): React
     const textarea = ref.current
     if (!textarea || !slash) return
     const result = applyCommand(textarea.value, slash.start, textarea.selectionStart, command)
-    textarea.value = result.text
-    textarea.setSelectionRange(result.caret, result.caret)
     textarea.focus()
+    editTextarea(textarea, result)
     setSlash(null)
-    onChange(result.text)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
@@ -68,9 +67,7 @@ export default function MarkdownEditor({ defaultValue, onChange }: Props): React
     const result = continueList(textarea.value, textarea.selectionStart)
     if (!result) return
     e.preventDefault()
-    textarea.value = result.text
-    textarea.setSelectionRange(result.caret, result.caret)
-    onChange(result.text)
+    editTextarea(textarea, result)
   }
 
   const active = slash ? Math.min(slash.active, commands.length - 1) : -1
@@ -85,6 +82,7 @@ export default function MarkdownEditor({ defaultValue, onChange }: Props): React
         aria-controls={slash ? 'slash-menu' : undefined}
         aria-activedescendant={slash ? `slash-${commands[active]?.id}` : undefined}
         onChange={(e) => {
+          if ((e.nativeEvent as InputEvent).inputType === 'historyUndo') restoreCaret(e.target)
           onChange(e.target.value)
           update(e.target)
         }}

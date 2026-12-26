@@ -6,6 +6,7 @@ import {
   pathTo,
   searchTree,
   subtreeIds,
+  withoutNotebook,
   withSubtreeCounts
 } from './notebooks'
 
@@ -123,5 +124,26 @@ describe('searchTree', () => {
 
   it('sin coincidencias devuelve una lista vacía', () => {
     expect(ids('zzz')).toEqual([])
+  })
+})
+
+describe('withoutNotebook', () => {
+  const parents = (id: string): (string | null)[][] =>
+    withoutNotebook(notebooks, id).map((nb) => [nb.id, nb.parentId])
+
+  it('sube los hijos al padre del notebook borrado', () => {
+    expect(parents('B')).toEqual([
+      ['A', null],
+      ['C', 'A'],
+      ['D', null]
+    ])
+  })
+
+  it('los hijos de un notebook raíz quedan en la raíz', () => {
+    expect(parents('A')).toEqual([
+      ['B', null],
+      ['C', 'B'],
+      ['D', null]
+    ])
   })
 })

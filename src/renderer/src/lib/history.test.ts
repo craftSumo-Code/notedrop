@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { back, forward, push, startHistory } from './history'
+import { back, forward, push, replaceView, startHistory } from './history'
 
 const all = (): boolean => true
 const a = { view: 'all', noteId: 'a' }
@@ -36,5 +36,21 @@ describe('history', () => {
   it('saltea notas que ya no existen', () => {
     const h = push(push(startHistory(a), b), c)
     expect(back(h, (id) => id !== 'b')?.entry).toEqual(a)
+  })
+})
+
+describe('replaceView', () => {
+  it('cambia la vista borrada en todas las entradas', () => {
+    const h = push(push(startHistory(a), c), b)
+    expect(replaceView(h, 'nb1', 'all')).toEqual({
+      entries: [a, { view: 'all', noteId: 'c' }, b],
+      index: 2
+    })
+  })
+
+  it('junta las entradas que quedan repetidas y mantiene la posición', () => {
+    const h = push(push(startHistory(a), { view: 'nb1', noteId: 'a' }), b)
+    expect(replaceView(h, 'nb1', 'all')).toEqual({ entries: [a, b], index: 1 })
+    expect(replaceView(back(h, all)!.history, 'nb1', 'all')).toEqual({ entries: [a, b], index: 0 })
   })
 })

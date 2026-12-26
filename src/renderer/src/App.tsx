@@ -3,10 +3,11 @@ import Sidebar from './components/Sidebar'
 import NoteList from './components/NoteList'
 import Editor from './components/Editor'
 import { countNotes } from './lib/counts'
+import { createPendingSaves } from './lib/pendingSaves'
 import { searchNotes } from './lib/search'
 import { loadSidebarSections, saveSidebarSections } from './lib/sidebarSections'
 import { nextSort, parseSort, sortNotes } from './lib/sort'
-import { back, forward, push, startHistory } from './lib/history'
+import { back, forward, push, replaceView, startHistory } from './lib/history'
 import type { History } from './lib/history'
 import type { Sort, SortField } from './lib/sort'
 import { subtreeIds, withSubtreeCounts } from './lib/notebooks'
@@ -144,6 +145,7 @@ function App(): React.JSX.Element {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [failed, setFailed] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
   const [sidebarVisible, setSidebarVisible] = useState(savedVisible)
   const [expanded, setExpanded] = useState(false)
   const [sidebarSections, setSidebarSections] = useState(loadSidebarSections)
@@ -175,7 +177,7 @@ function App(): React.JSX.Element {
       // Width just won't be remembered
     }
   }
-  const pending = useRef<{ id: string; changes: NoteChanges } | null>(null)
+  const [pending] = useState(createPendingSaves)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const selectedNotebook = notebooks.find((nb) => nb.id === selected)
   const selectedTag = tags.find((t) => t.id === selected)
@@ -246,19 +248,29 @@ function App(): React.JSX.Element {
     load()
   }, [])
 
+  useEffect(() => {
+    // Closing the window, quitting and reloading all go through here
+    const onBeforeUnload = (e: BeforeUnloadEvent): void => {
+      if (!pending.flushSync(window.api.notes.updateSync)) {
+        e.preventDefault()
+        setSaveFailed(true)
+      }
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [pending])
+
   const save = async (): Promise<void> => {
     if (timer.current) {
       clearTimeout(timer.current)
       timer.current = null
     }
-    const current = pending.current
-    pending.current = null
-    if (!current) {
-      return
-    }
 
-    const { id, updatedAt } = await window.api.notes.update(current.id, current.changes)
-    setNotes((list) => withSaved(list, id, { updatedAt }))
+    const saved = await pending.flush(async (id, changes) => {
+      const { updatedAt } = await window.api.notes.update(id, changes)
+      setNotes((list) => withSaved(list, id, { updatedAt }))
+    })
+    setSaveFailed(!saved)
   }
 
   const handleChange = (changes: Partial<NoteChanges>): void => {
@@ -266,17 +278,13 @@ function App(): React.JSX.Element {
       return
     }
 
-    if (pending.current && pending.current.id !== selectedNote.id) {
-      save()
-    }
-
     const next: NoteChanges = {
       title: selectedNote.title,
       body: selectedNote.body,
-      ...pending.current?.changes,
+      ...pending.get(selectedNote.id),
       ...changes
     }
-    pending.current = { id: selectedNote.id, changes: next }
+    pending.set(selectedNote.id, next)
     setNotes((list) => list.map((n) => (n.id === selectedNote.id ? { ...n, ...next } : n)))
 
     if (timer.current) {
@@ -372,6 +380,70 @@ function App(): React.JSX.Element {
     try {
       const moved = await window.api.notebooks.move(id, parentId)
       setNotebooks((list) => list.map((nb) => (nb.id === id ? moved : nb)))
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  // The view of something deleted goes to `to`; the open note stays open
+  const leaveView = (id: string, to: string): void => {
+    setSelected((view) => (view === id ? to : view))
+    setHistory((h) => replaceView(h, id, to))
+  }
+
+  const handleRenameNotebook = async (id: string, name: string): Promise<boolean> => {
+    try {
+      const renamed = await window.api.notebooks.rename(id, name)
+      setNotebooks((list) => list.map((nb) => (nb.id === id ? renamed : nb)))
+      setNotes((list) =>
+        list.map((n) => (n.notebookId === id ? { ...n, notebook: renamed.name } : n))
+      )
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const handleDeleteNotebook = async (id: string, notesTo?: string): Promise<boolean> => {
+    try {
+      const parentId = notebooks.find((nb) => nb.id === id)?.parentId
+      const result = await window.api.notebooks.delete(id, notesTo)
+      const target = result.notesTo
+      setNotebooks(result.notebooks)
+      if (target) {
+        setNotes((list) =>
+          list.map((n) =>
+            n.notebookId === id ? { ...n, notebookId: target.id, notebook: target.name } : n
+          )
+        )
+      }
+      leaveView(id, parentId ?? 'all')
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const handleRenameTag = async (id: string, name: string): Promise<boolean> => {
+    try {
+      const renamed = await window.api.tags.rename(id, name)
+      const rename = (list: Tag[]): Tag[] => list.map((t) => (t.id === id ? renamed : t))
+      setTags(rename)
+      setNotes((list) => list.map((n) => ({ ...n, tags: rename(n.tags) })))
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const handleDeleteTag = async (id: string): Promise<boolean> => {
+    try {
+      await window.api.tags.delete(id)
+      const without = (list: Tag[]): Tag[] => list.filter((t) => t.id !== id)
+      setTags(without)
+      setNotes((list) => list.map((n) => ({ ...n, tags: without(n.tags) })))
+      leaveView(id, 'all')
       return true
     } catch {
       return false
@@ -512,6 +584,7 @@ function App(): React.JSX.Element {
     try {
       await save()
       await window.api.trash.empty()
+      pending.drop(notes.filter((n) => n.deletedAt !== null).map((n) => n.id))
       setNotes((list) => list.filter((n) => n.deletedAt === null))
     } catch {
       // Si falla, la papelera queda como estaba en pantalla.
@@ -529,6 +602,7 @@ function App(): React.JSX.Element {
           <div className="drag h-list-header shrink-0" />
           <div className="scroll-thin mr-1 min-h-0 flex-1 overflow-y-auto pb-3">
             <Sidebar
+              notes={notes}
               notebooks={notebooks}
               tags={tags}
               counts={withSubtreeCounts(countNotes(notes), notebooks)}
@@ -538,7 +612,11 @@ function App(): React.JSX.Element {
               onSelect={handleSelect}
               onCreateNotebook={handleCreateNotebook}
               onMoveNotebook={handleMoveNotebook}
+              onRenameNotebook={handleRenameNotebook}
+              onDeleteNotebook={handleDeleteNotebook}
               onCreateTag={handleCreateTag}
+              onRenameTag={handleRenameTag}
+              onDeleteTag={handleDeleteTag}
             />
           </div>
         </aside>
@@ -564,7 +642,7 @@ function App(): React.JSX.Element {
         </section>
       )}
 
-      <main className="min-w-0 flex-1 overflow-hidden">
+      <main className="relative min-w-0 flex-1 overflow-hidden">
         {failed ? (
           <div className="flex h-full items-center justify-center text-faint">
             No se pudieron cargar las notas
@@ -590,6 +668,23 @@ function App(): React.JSX.Element {
             onBack={() => navigate('back')}
             onForward={() => navigate('forward')}
           />
+        )}
+        {saveFailed && (
+          <div
+            role="alert"
+            className="absolute inset-x-3 bottom-3 z-20 flex items-center gap-3 rounded-lg border border-red bg-surface px-3 py-2 text-13 text-fg shadow-lg"
+          >
+            <span className="flex-1">
+              No se pudieron guardar los últimos cambios. Siguen en pantalla, pero se perderán si
+              cerrás la app.
+            </span>
+            <button
+              onClick={save}
+              className="h-button shrink-0 rounded-md bg-btn px-3 text-white hover:bg-btn-hover active:bg-btn-active focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              Reintentar
+            </button>
+          </div>
         )}
       </main>
     </div>
