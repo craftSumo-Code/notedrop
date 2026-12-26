@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto'
 import type Database from 'better-sqlite3'
+import { findNoteTemplate } from '../../shared/noteTemplates'
 import { noteStatuses } from '../../shared/types'
 import type { Note, NoteChanges, NoteStatus, Tag } from '../../shared/types'
 
@@ -185,6 +186,24 @@ export function updateNote(
   }
 
   return getNote(db, id) as Note
+}
+
+/** Creates a note, in the Inbox, with the title and the text of the template. */
+export function createNoteFromTemplate(
+  db: Database.Database,
+  templateId: string,
+  now = Date.now()
+): Note {
+  const template = findNoteTemplate(templateId)
+  if (!template) {
+    throw new Error('Plantilla no encontrada')
+  }
+
+  const date = new Date(now).toLocaleDateString('es', { day: 'numeric', month: 'long' })
+  return db.transaction(() => {
+    const { id } = createNote(db, now)
+    return updateNote(db, id, { title: template.title(date), body: template.body(date) }, now)
+  })()
 }
 
 export function moveNote(

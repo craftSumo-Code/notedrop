@@ -3,6 +3,7 @@ import Sidebar from './components/Sidebar'
 import NoteList from './components/NoteList'
 import Editor from './components/Editor'
 import type { ViewMode } from './components/Editor'
+import TemplatesPanel from './components/TemplatesPanel'
 import AgentsPanel from './components/agents/AgentsPanel'
 import AgentsSidebar from './components/agents/AgentsSidebar'
 import RobotButton from './components/agents/RobotButton'
@@ -35,6 +36,7 @@ import type {
   Tag
 } from '../../shared/types'
 import { statusFromKey, statusLabels } from './lib/status'
+import { TEMPLATES_VIEW } from './lib/templates'
 
 const SAVE_DELAY = 500
 const SIDEBAR_DEFAULT = 280
@@ -226,6 +228,7 @@ function App(): React.JSX.Element {
   const visibleNotes = sortNotes(searchNotes(viewNotes, query), sort)
   const selectedNote = visibleNotes.find((n) => n.id === selectedId)
   const agentView = agentViewFromKey(selected)
+  const templatesOpen = selected === TEMPLATES_VIEW
   const pendingRequests = countRequests(requests, notes)
   const drafts = draftsByNote(requests, notes)
 
@@ -413,7 +416,7 @@ function App(): React.JSX.Element {
 
   const handleCreate = async (): Promise<void> => {
     await save()
-    const view = agentView ? 'all' : selected
+    const view = agentView || templatesOpen ? 'all' : selected
     let note = await window.api.notes.create(selectedNotebook?.id)
     if (selectedTag) {
       note = await window.api.notes.tag(note.id, selectedTag.id)
@@ -437,9 +440,10 @@ function App(): React.JSX.Element {
     setQuery('')
     const notebook = notebooks.find((nb) => nb.id === key)
     const tag = tags.find((t) => t.id === key)
-    const noteId = agentViewFromKey(key)
-      ? null
-      : (sortNotes(notesIn(notes, key, notebooks, notebook, tag), sort)[0]?.id ?? null)
+    const noteId =
+      agentViewFromKey(key) || key === TEMPLATES_VIEW
+        ? null
+        : (sortNotes(notesIn(notes, key, notebooks, notebook, tag), sort)[0]?.id ?? null)
     setSelectedId(noteId)
     setHistory((h) => push(h, { view: key, noteId }))
   }
@@ -461,6 +465,18 @@ function App(): React.JSX.Element {
     setSelectedId(id)
     setQuery('')
     setHistory((h) => push(h, { view: notebookId, noteId: id }))
+  }
+
+  const handleCreateNoteFromTemplate = async (templateId: string): Promise<boolean> => {
+    await save()
+    try {
+      const note = await window.api.notes.createFromTemplate(templateId)
+      setNotes((list) => [note, ...list])
+      handleShowNote(note)
+      return true
+    } catch {
+      return false
+    }
   }
 
   const noteExists = (id: string | null): boolean => id === null || notes.some((n) => n.id === id)
@@ -496,7 +512,7 @@ function App(): React.JSX.Element {
     parentId?: string,
     templateId?: string,
     onNewTags?: () => void
-  ): Promise<boolean> => {
+  ): Promise<Notebook | null> => {
     try {
       if (templateId) {
         const created = await window.api.notebooks.createFromTemplate(name, templateId, parentId)
@@ -506,14 +522,38 @@ function App(): React.JSX.Element {
           setTags((list) => [...list, ...newTags])
           onNewTags?.()
         }
-        return true
+        return created.notebooks[0]
       }
       const notebook = await window.api.notebooks.create(name, parentId)
       setNotebooks((list) => [...list, notebook])
-      return true
+      return notebook
     } catch {
+      return null
+    }
+  }
+
+  // From the templates view, the new notebook opens in the sidebar with what it brings
+  const handleCreateNotebookFromTemplates = async (
+    name: string,
+    templateId?: string
+  ): Promise<boolean> => {
+    const notebook = await handleCreateNotebook(name, undefined, templateId, () =>
+      setSidebarSections((state) => ({ ...state, tags: true }))
+    )
+    if (!notebook) {
       return false
     }
+
+    setSidebarSections((state) => ({
+      ...state,
+      notebooks: true,
+      expanded: [...state.expanded, notebook.id]
+    }))
+    setSelected(notebook.id)
+    setSelectedId(null)
+    setQuery('')
+    setHistory((h) => push(h, { view: notebook.id, noteId: null }))
+    return true
   }
 
   const handleMoveNotebook = async (id: string, parentId: string | null): Promise<boolean> => {
@@ -802,6 +842,15 @@ function App(): React.JSX.Element {
     onForward: () => navigate('forward')
   }
 
+  const panel = {
+    expanded,
+    onToggleExpand: () => setExpanded((value) => !value),
+    sidebarVisible,
+    onToggleSidebar: () => setSidebarVisible((visible) => !visible),
+    onNewNote: handleCreate,
+    ...navigation
+  }
+
   return (
     <div className="flex h-full">
       {sidebarVisible && !expanded && (
@@ -849,7 +898,7 @@ function App(): React.JSX.Element {
         />
       )}
 
-      {!expanded && !agentView && (
+      {!expanded && !agentView && !templatesOpen && (
         <section className="w-75 shrink-0 border-r border-border">
           <NoteList
             title={titleOf(selected, selectedNotebook, selectedTag)}
@@ -878,11 +927,6 @@ function App(): React.JSX.Element {
         ) : agentView ? (
           <AgentsPanel
             view={agentView}
-            expanded={expanded}
-            onToggleExpand={() => setExpanded((value) => !value)}
-            sidebarVisible={sidebarVisible}
-            onToggleSidebar={() => setSidebarVisible((visible) => !visible)}
-            onNewNote={handleCreate}
             requests={requests}
             notes={notes}
             notebooks={notebooks}
@@ -891,7 +935,13 @@ function App(): React.JSX.Element {
             onRemoveRequest={handleRemoveRequest}
             onSendAll={handleSendFromList}
             onStopAll={handleStopFromList}
-            {...navigation}
+            {...panel}
+          />
+        ) : templatesOpen ? (
+          <TemplatesPanel
+            onCreateNote={handleCreateNoteFromTemplate}
+            onCreateNotebook={handleCreateNotebookFromTemplates}
+            {...panel}
           />
         ) : (
           <Editor

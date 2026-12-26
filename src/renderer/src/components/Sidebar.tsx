@@ -3,6 +3,7 @@ import {
   BookOpenIcon,
   CaretDownIcon,
   CaretRightIcon,
+  CopySimpleIcon,
   FileTextIcon,
   MagnifyingGlassIcon,
   PlusCircleIcon,
@@ -23,6 +24,7 @@ import NewNotebookDialog from './NewNotebookDialog'
 import NotebookIcon from './NotebookIcon'
 import RenameDialog from './RenameDialog'
 import StatusIcon from './StatusIcon'
+import { TEMPLATES_VIEW } from '../lib/templates'
 import { listedStatuses, statusKey, statusLabels } from '../lib/status'
 
 const tagColors = ['bg-accent-500', 'bg-red', 'bg-yellow', 'bg-green']
@@ -34,7 +36,8 @@ type ItemProps = {
   iconNode?: React.ReactNode
   dot?: string
   label: string
-  count: number
+  /** Notes in it; left out where there is nothing to count. */
+  count?: number
   selected: boolean
   indent?: number
   onClick: () => void
@@ -82,9 +85,11 @@ function Item({
         </span>
       )}
       <span className="flex-1 truncate">{label}</span>
-      <span aria-hidden="true" className="text-2xs text-faint group-hover:invisible">
-        {count}
-      </span>
+      {count !== undefined && (
+        <span aria-hidden="true" className="text-2xs text-faint group-hover:invisible">
+          {count}
+        </span>
+      )}
     </button>
   )
 }
@@ -351,7 +356,7 @@ type Props = {
     parentId?: string,
     templateId?: string,
     onNewTags?: () => void
-  ) => Promise<boolean>
+  ) => Promise<Notebook | null>
   onMoveNotebook: (id: string, parentId: string | null) => Promise<boolean>
   onRenameNotebook: (id: string, name: string) => Promise<boolean>
   onDeleteNotebook: (id: string, notesTo?: string) => Promise<boolean>
@@ -470,7 +475,7 @@ export default function Sidebar({
       showSection('notebooks')
       setNotebookQuery(null)
     }
-    return created
+    return created !== null
   }
 
   const moveNotebook = async (id: string, parentId: string | null): Promise<boolean> => {
@@ -510,6 +515,12 @@ export default function Sidebar({
             count={counts.all}
             selected={selected === 'all'}
             onClick={() => onSelect('all')}
+          />
+          <Item
+            icon={CopySimpleIcon}
+            label="Plantillas"
+            selected={selected === TEMPLATES_VIEW}
+            onClick={() => onSelect(TEMPLATES_VIEW)}
           />
           <Item
             icon={StarIcon}
