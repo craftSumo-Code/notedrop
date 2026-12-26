@@ -19,6 +19,7 @@ test('el menú / inserta Markdown con teclado y con mouse', async () => {
     const options = menu.getByRole('option')
 
     await page.getByRole('button', { name: 'Nueva nota', exact: true }).click()
+    await expect(page.getByRole('textbox', { name: 'Título', exact: true })).toHaveValue('')
     await body.click()
 
     await page.keyboard.type('/')

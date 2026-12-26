@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Sidebar from './components/Sidebar'
 import NoteList from './components/NoteList'
 import Editor from './components/Editor'
@@ -17,10 +17,11 @@ import {
 } from './lib/agentViews'
 import type { MarkPlace, MarkReport } from './lib/requestMarks'
 import { countNotes } from './lib/counts'
+import { createPendingSaves } from './lib/pendingSaves'
 import { searchNotes } from './lib/search'
+import { loadSidebarSections, saveSidebarSections } from './lib/sidebarSections'
 import { nextSort, parseSort, sortNotes } from './lib/sort'
-import { back, forward, push, startHistory } from './lib/history'
-import { createSaveQueue } from './lib/saveQueue'
+import { back, forward, push, replaceView, startHistory } from './lib/history'
 import type { History } from './lib/history'
 import type { Sort, SortField } from './lib/sort'
 import { subtreeIds, withSubtreeCounts } from './lib/notebooks'
@@ -44,7 +45,6 @@ const SIDEBAR_VISIBLE_KEY = 'sidebarVisible'
 
 /** What is waiting to be saved of a note: its text and where its drafts ended up. */
 type Pending = {
-  id: string
   changes: NoteChanges
   moves: Map<string, MarkPlace>
   removals: Set<string>
@@ -151,10 +151,9 @@ function withMoves(list: AgentRequest[], moves: Map<string, MarkPlace>): AgentRe
   return list.map((r) => ({ ...r, ...moves.get(r.id) }))
 }
 
-/** Where drafts ended up according to what is still to be saved, the newest winning. */
-function unsavedMoves(saving: Pending[], waiting: Pending | null): Map<string, MarkPlace> {
-  const all = waiting ? [...saving, waiting] : saving
-  return new Map(all.flatMap(({ moves }) => [...moves]))
+/** Where drafts ended up according to what is still to be saved. */
+function unsavedMoves(unsaved: Pending[]): Map<string, MarkPlace> {
+  return new Map(unsaved.flatMap(({ moves }) => [...moves]))
 }
 
 function withSaved(list: Note[], id: string, changes: Partial<Note>): Note[] {
@@ -187,8 +186,10 @@ function App(): React.JSX.Element {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [failed, setFailed] = useState(false)
+  const [saveFailed, setSaveFailed] = useState(false)
   const [sidebarVisible, setSidebarVisible] = useState(savedVisible)
   const [expanded, setExpanded] = useState(false)
+  const [sidebarSections, setSidebarSections] = useState(loadSidebarSections)
   const [history, setHistory] = useState<History>(() => startHistory({ view: 'all', noteId: null }))
   const [sidebarWidth, setSidebarWidth] = useState(savedWidth)
   const [sort, setSort] = useState<Sort>(() => {
@@ -217,9 +218,8 @@ function App(): React.JSX.Element {
       // Width just won't be remembered
     }
   }
-  const pending = useRef<Pending | null>(null)
+  const [pending] = useState(() => createPendingSaves<Pending>())
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [saves] = useState(() => createSaveQueue<Pending>())
   const selectedNotebook = notebooks.find((nb) => nb.id === selected)
   const selectedTag = tags.find((t) => t.id === selected)
   const viewNotes = notesIn(notes, selected, notebooks, selectedNotebook, selectedTag)
@@ -229,7 +229,8 @@ function App(): React.JSX.Element {
   const pendingRequests = countRequests(requests, notes)
   const drafts = draftsByNote(requests, notes)
 
-  useEffect(() => {
+  // Layout effects: saved before the change is painted, so closing the app right away keeps it
+  useLayoutEffect(() => {
     try {
       localStorage.setItem(SIDEBAR_VISIBLE_KEY, String(sidebarVisible))
     } catch {
@@ -237,8 +238,19 @@ function App(): React.JSX.Element {
     }
   }, [sidebarVisible])
 
+  useLayoutEffect(() => {
+    saveSidebarSections(sidebarSections)
+  }, [sidebarSections])
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
+      // Menus that use Escape to close call preventDefault before it gets here
+      if (e.key === 'Escape') {
+        if (!e.defaultPrevented && !e.isComposing && !e.repeat) {
+          setExpanded(false)
+        }
+        return
+      }
       if (!(e.metaKey || e.ctrlKey)) {
         return
       }
@@ -289,34 +301,54 @@ function App(): React.JSX.Element {
       window.api.requests.onChanged(async () => {
         try {
           const list = await window.api.requests.list()
-          setRequests(withMoves(list, unsavedMoves(saves.underWay(), pending.current)))
+          setRequests(withMoves(list, unsavedMoves(pending.values())))
         } catch {
           // The list on screen stays until the next change
         }
       }),
-    [saves]
+    [pending]
   )
 
-  const write = async (current: Pending): Promise<void> => {
-    const { id, updatedAt } = await window.api.notes.update(current.id, current.changes)
+  useEffect(() => {
+    // Closing the window, quitting and reloading all go through here
+    const onBeforeUnload = (e: BeforeUnloadEvent): void => {
+      const saveNow = (id: string, { changes, moves, removals }: Pending): boolean =>
+        window.api.notes.updateSync(id, changes, { moves: [...moves], removals: [...removals] })
+      if (!pending.flushSync(saveNow)) {
+        e.preventDefault()
+        setSaveFailed(true)
+      }
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [pending])
+
+  const write = async (id: string, current: Pending): Promise<void> => {
+    const { updatedAt } = await window.api.notes.update(id, current.changes)
     setNotes((list) => withSaved(list, id, { updatedAt }))
     await saveRequests(current)
   }
 
-  /** Saves what is waiting; resolves once that and any save already under way are done. */
-  const save = (): Promise<void> => {
+  /**
+   * Saves what is waiting, after any save already under way. Returns whether everything was saved;
+   * what wasn't stays pending.
+   */
+  const save = async (): Promise<boolean> => {
     if (timer.current) {
       clearTimeout(timer.current)
       timer.current = null
     }
-    const current = pending.current
-    pending.current = null
-    return saves.flush(current, write)
+
+    const saved = await pending.flush(write)
+    setSaveFailed(!saved)
+    return saved
   }
 
   const forgetRequest = (id: string): void => {
-    pending.current?.moves.delete(id)
-    pending.current?.removals.delete(id)
+    for (const { moves, removals } of pending.values()) {
+      moves.delete(id)
+      removals.delete(id)
+    }
     setRequests((list) => list.filter((r) => r.id !== id))
   }
 
@@ -345,18 +377,15 @@ function App(): React.JSX.Element {
       return
     }
 
-    if (pending.current && pending.current.id !== selectedNote.id) {
-      save()
-    }
-
     const next: NoteChanges = {
       title: selectedNote.title,
       body: selectedNote.body,
-      ...pending.current?.changes,
+      ...pending.get(selectedNote.id)?.changes,
       ...changes
     }
-    const moves = new Map(pending.current?.moves)
-    const removals = new Set(pending.current?.removals)
+    const unsaved = pending.get(selectedNote.id)
+    const moves = new Map(unsaved?.moves)
+    const removals = new Set(unsaved?.removals)
     for (const { id, removed, place } of marks) {
       if (removed) {
         removals.add(id)
@@ -369,7 +398,7 @@ function App(): React.JSX.Element {
         moves.set(id, place)
       }
     }
-    pending.current = { id: selectedNote.id, changes: next, moves, removals }
+    pending.set(selectedNote.id, { changes: next, moves, removals })
     setNotes((list) => list.map((n) => (n.id === selectedNote.id ? { ...n, ...next } : n)))
     // Shown right away: the editor can be rebuilt before the save
     if (moves.size > 0) {
@@ -493,6 +522,70 @@ function App(): React.JSX.Element {
     }
   }
 
+  // The view of something deleted goes to `to`; the open note stays open
+  const leaveView = (id: string, to: string): void => {
+    setSelected((view) => (view === id ? to : view))
+    setHistory((h) => replaceView(h, id, to))
+  }
+
+  const handleRenameNotebook = async (id: string, name: string): Promise<boolean> => {
+    try {
+      const renamed = await window.api.notebooks.rename(id, name)
+      setNotebooks((list) => list.map((nb) => (nb.id === id ? renamed : nb)))
+      setNotes((list) =>
+        list.map((n) => (n.notebookId === id ? { ...n, notebook: renamed.name } : n))
+      )
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const handleDeleteNotebook = async (id: string, notesTo?: string): Promise<boolean> => {
+    try {
+      const parentId = notebooks.find((nb) => nb.id === id)?.parentId
+      const result = await window.api.notebooks.delete(id, notesTo)
+      const target = result.notesTo
+      setNotebooks(result.notebooks)
+      if (target) {
+        setNotes((list) =>
+          list.map((n) =>
+            n.notebookId === id ? { ...n, notebookId: target.id, notebook: target.name } : n
+          )
+        )
+      }
+      leaveView(id, parentId ?? 'all')
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const handleRenameTag = async (id: string, name: string): Promise<boolean> => {
+    try {
+      const renamed = await window.api.tags.rename(id, name)
+      const rename = (list: Tag[]): Tag[] => list.map((t) => (t.id === id ? renamed : t))
+      setTags(rename)
+      setNotes((list) => list.map((n) => ({ ...n, tags: rename(n.tags) })))
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const handleDeleteTag = async (id: string): Promise<boolean> => {
+    try {
+      await window.api.tags.delete(id)
+      const without = (list: Tag[]): Tag[] => list.filter((t) => t.id !== id)
+      setTags(without)
+      setNotes((list) => list.map((n) => ({ ...n, tags: without(n.tags) })))
+      leaveView(id, 'all')
+      return true
+    } catch {
+      return false
+    }
+  }
+
   const handleCreateTag = async (name: string): Promise<boolean> => {
     try {
       const tag = await window.api.tags.create(name)
@@ -551,11 +644,11 @@ function App(): React.JSX.Element {
     original: string,
     prompt: string
   ): Promise<void> => {
-    await save()
+    if (!(await save())) throw new Error('No se pudo guardar la nota')
     const created = await window.api.requests.create(noteId, line, original, prompt)
     try {
       const list = await window.api.requests.list()
-      setRequests(withMoves(list, unsavedMoves(saves.underWay(), pending.current)))
+      setRequests(withMoves(list, unsavedMoves(pending.values())))
     } catch {
       // It was saved: failing to reload must not be reported as a failure to save
       setRequests((list) => [...list, created])
@@ -577,7 +670,7 @@ function App(): React.JSX.Element {
   /** Sends every draft, after saving what was written; false when nothing could be sent. */
   const handleSendAll = async (): Promise<boolean> => {
     try {
-      await save()
+      if (!(await save())) return false
       const sent = new Map((await window.api.requests.sendAll()).map((r) => [r.id, r]))
       setRequests((list) => list.map((r) => sent.get(r.id) ?? r))
       return true
@@ -691,6 +784,7 @@ function App(): React.JSX.Element {
     try {
       await save()
       await window.api.trash.empty()
+      pending.drop(notes.filter((n) => n.deletedAt !== null).map((n) => n.id))
       setNotes((list) => list.filter((n) => n.deletedAt === null))
     } catch {
       // Si falla, la papelera queda como estaba en pantalla.
@@ -715,14 +809,21 @@ function App(): React.JSX.Element {
           <div className="drag h-list-header shrink-0" />
           <div className="scroll-thin mr-1 min-h-0 flex-1 overflow-y-auto pb-3">
             <Sidebar
+              notes={notes}
               notebooks={notebooks}
               tags={tags}
               counts={withSubtreeCounts(countNotes(notes), notebooks)}
               selected={selected}
+              openState={sidebarSections}
+              onOpenStateChange={setSidebarSections}
               onSelect={handleSelect}
               onCreateNotebook={handleCreateNotebook}
               onMoveNotebook={handleMoveNotebook}
+              onRenameNotebook={handleRenameNotebook}
+              onDeleteNotebook={handleDeleteNotebook}
               onCreateTag={handleCreateTag}
+              onRenameTag={handleRenameTag}
+              onDeleteTag={handleDeleteTag}
               agentsButton={
                 <RobotButton
                   pending={pendingRequests}
@@ -750,6 +851,7 @@ function App(): React.JSX.Element {
             title={titleOf(selected, selectedNotebook, selectedTag)}
             notes={visibleNotes}
             badges={noteBadges(requests, notes)}
+            notebooks={notebooks}
             selectedId={selectedId}
             query={query}
             onSearch={setQuery}
@@ -764,7 +866,7 @@ function App(): React.JSX.Element {
         </section>
       )}
 
-      <main className="min-w-0 flex-1 overflow-hidden">
+      <main className="relative min-w-0 flex-1 overflow-hidden">
         {failed ? (
           <div className="flex h-full items-center justify-center text-faint">
             No se pudieron cargar las notas
@@ -817,6 +919,23 @@ function App(): React.JSX.Element {
             onToggleExpand={() => setExpanded((value) => !value)}
             {...navigation}
           />
+        )}
+        {saveFailed && (
+          <div
+            role="alert"
+            className="absolute inset-x-3 bottom-3 z-20 flex items-center gap-3 rounded-lg border border-red bg-surface px-3 py-2 text-13 text-fg shadow-lg"
+          >
+            <span className="flex-1">
+              No se pudieron guardar los últimos cambios. Siguen en pantalla, pero se perderán si
+              cerrás la app.
+            </span>
+            <button
+              onClick={save}
+              className="h-button shrink-0 rounded-md bg-btn px-3 text-white hover:bg-btn-hover active:bg-btn-active focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              Reintentar
+            </button>
+          </div>
         )}
       </main>
     </div>

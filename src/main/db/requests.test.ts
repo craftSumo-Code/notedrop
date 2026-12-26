@@ -12,6 +12,7 @@ import {
   listRequests,
   removeRequest,
   returnToDraft,
+  saveRequests,
   sendDrafts,
   stopRequests,
   updateRequest
@@ -300,6 +301,26 @@ describe('pedidos', () => {
     expect(returnToDraft(db, request.id)).toBeUndefined()
     expect(finishRequest(db, 'no-existe', 'Listo', 'Uno')).toBeUndefined()
     expect(listRequests(db)).toEqual([request])
+  })
+
+  it('al cerrar guarda dónde quedó cada pedido y sigue si uno ya no está', () => {
+    const moved = createRequest(db, note, 1, 'Uno', 'Resumí', NOW)
+    const removed = createRequest(db, note, 3, 'Dos', 'Corregí', NOW + 1)
+    const place = { line: 5, original: 'Uno más' }
+
+    saveRequests(
+      db,
+      {
+        moves: [
+          ['no-existe', place],
+          [moved.id, place]
+        ],
+        removals: ['no-existe', removed.id]
+      },
+      NOW + 100
+    )
+
+    expect(listRequests(db)).toEqual([{ ...moved, ...place, updatedAt: NOW + 100 }])
   })
 })
 

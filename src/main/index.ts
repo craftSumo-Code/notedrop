@@ -22,16 +22,27 @@ import {
 import {
   createNotebook,
   createNotebookFromTemplate,
+  deleteNotebook,
   listNotebooks,
-  moveNotebook
+  moveNotebook,
+  renameNotebook
 } from './db/notebooks'
-import { createTag, listTags, tagNote, untagNote } from './db/tags'
-import { createRequest, listRequests, removeRequest, updateRequest } from './db/requests'
-import type { NoteChanges, NoteStatus, RequestChanges } from '../shared/types'
+import { createTag, deleteTag, listTags, renameTag, tagNote, untagNote } from './db/tags'
+import {
+  createRequest,
+  listRequests,
+  removeRequest,
+  saveRequests,
+  updateRequest
+} from './db/requests'
+import type { NoteChanges, NoteStatus, RequestChanges, UnsavedRequests } from '../shared/types'
 
 // Tests pass their own database; keep their window state (localStorage) next to it
 if (process.env['NOTEDROP_DB']) {
   app.setPath('userData', join(dirname(process.env['NOTEDROP_DB']), 'user-data'))
+} else {
+  // The app used to be called note-app: keep that folder so existing notes stay where they are
+  app.setPath('userData', join(app.getPath('appData'), 'note-app'))
 }
 
 function stringArg(value: unknown, name: string): string {
@@ -91,6 +102,22 @@ function createWindow(): void {
     mainWindow.show()
   })
 
+  // The page only blocks the close when it couldn't save the last changes
+  mainWindow.webContents.on('will-prevent-unload', (event) => {
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: 'warning',
+      buttons: ['Volver a la nota', 'Cerrar sin guardar'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+      message: 'No se pudieron guardar los últimos cambios',
+      detail: 'Si cerrás ahora, se perderá lo último que escribiste.'
+    })
+    if (choice === 1) {
+      event.preventDefault()
+    }
+  })
+
   mainWindow.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
     return { action: 'deny' }
@@ -110,7 +137,7 @@ function createWindow(): void {
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
   // Set app user model id for windows
-  electronApp.setAppUserModelId('com.electron')
+  electronApp.setAppUserModelId('com.craftSumoCode.notedrop')
 
   // Default open or close DevTools by F12 in development
   // and ignore CommandOrControl + R in production.
@@ -151,6 +178,19 @@ app.whenReady().then(() => {
   ipcMain.handle('notes:update', (_event, id: string, changes: NoteChanges) =>
     updateNote(db, id, changes)
   )
+  ipcMain.on(
+    'notes:updateSync',
+    (event, id: string, changes: NoteChanges, requests: UnsavedRequests) => {
+      try {
+        updateNote(db, id, changes)
+        event.returnValue = true
+      } catch {
+        event.returnValue = false
+        return
+      }
+      saveRequests(db, requests)
+    }
+  )
   ipcMain.handle('notes:move', (_event, id: string, notebookId: string) =>
     moveNote(db, id, notebookId)
   )
@@ -166,10 +206,18 @@ app.whenReady().then(() => {
   ipcMain.handle('notebooks:move', (_event, id: string, parentId: string | null) =>
     moveNotebook(db, id, parentId)
   )
+  ipcMain.handle('notebooks:rename', (_event, id: string, name: string) =>
+    renameNotebook(db, id, name)
+  )
+  ipcMain.handle('notebooks:delete', (_event, id: string, notesTo?: string) =>
+    deleteNotebook(db, id, notesTo)
+  )
   ipcMain.handle('notes:tag', (_event, id: string, tagId: string) => tagNote(db, id, tagId))
   ipcMain.handle('notes:untag', (_event, id: string, tagId: string) => untagNote(db, id, tagId))
   ipcMain.handle('tags:list', () => listTags(db))
   ipcMain.handle('tags:create', (_event, name: string) => createTag(db, name))
+  ipcMain.handle('tags:rename', (_event, id: string, name: string) => renameTag(db, id, name))
+  ipcMain.handle('tags:delete', (_event, id: string) => deleteTag(db, id))
   ipcMain.handle('notes:favorite', (_event, id: string, favorite: boolean) =>
     setFavorite(db, id, favorite)
   )

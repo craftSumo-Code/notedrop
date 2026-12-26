@@ -7,7 +7,14 @@ import {
   useState
 } from 'react'
 import { createPortal } from 'react-dom'
-import { history, historyKeymap, insertNewline, redo, standardKeymap } from '@codemirror/commands'
+import {
+  history,
+  historyKeymap,
+  insertNewline,
+  isolateHistory,
+  redo,
+  standardKeymap
+} from '@codemirror/commands'
 import { Compartment, EditorState } from '@codemirror/state'
 import type { Extension } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
@@ -96,7 +103,9 @@ function edit(view: EditorView, result: { text: string; caret: number }, userEve
     changes: textChange(view.state.doc.toString(), result.text),
     selection: { anchor: result.caret },
     scrollIntoView: true,
-    userEvent
+    userEvent,
+    // Its own undo step, however fast one keeps typing
+    annotations: isolateHistory.of('full')
   })
 }
 

@@ -74,11 +74,19 @@ export type Notebook = {
 
 export type TemplateResult = { notebooks: Notebook[]; tags: Tag[] }
 
+/** Every notebook left, and the one that received the notes (null if there were none). */
+export type DeleteNotebookResult = { notebooks: Notebook[]; notesTo: Notebook | null }
+
+/** Requests of a note that changed with its text: where they are now, and the ones to delete. */
+export type UnsavedRequests = { moves: [id: string, place: RequestChanges][]; removals: string[] }
+
 export type Api = {
   notes: {
     list: () => Promise<Note[]>
     create: (notebookId?: string) => Promise<Note>
     update: (id: string, changes: NoteChanges) => Promise<Note>
+    /** Blocks until saved; only for when the page is closing. Returns whether it was saved. */
+    updateSync: (id: string, changes: NoteChanges, requests: UnsavedRequests) => boolean
     move: (id: string, notebookId: string) => Promise<Note>
     tag: (id: string, tagId: string) => Promise<Note>
     untag: (id: string, tagId: string) => Promise<Note>
@@ -100,10 +108,14 @@ export type Api = {
       parentId?: string
     ) => Promise<TemplateResult>
     move: (id: string, parentId: string | null) => Promise<Notebook>
+    rename: (id: string, name: string) => Promise<Notebook>
+    delete: (id: string, notesTo?: string) => Promise<DeleteNotebookResult>
   }
   tags: {
     list: () => Promise<Tag[]>
     create: (name: string) => Promise<Tag>
+    rename: (id: string, name: string) => Promise<Tag>
+    delete: (id: string) => Promise<void>
   }
   trash: {
     list: () => Promise<Note[]>

@@ -1,10 +1,15 @@
 {
-  "name": "note-app",
+  "name": "notedrop",
   "version": "1.0.0",
-  "description": "An Electron application with React and TypeScript",
+  "description": "Notas en Markdown, organizadas en notebooks y etiquetas, guardadas en tu computadora",
   "main": "./out/main/index.js",
-  "author": "example.com",
-  "homepage": "https://electron-vite.org",
+  "author": "craftSumo-Code",
+  "license": "UNLICENSED",
+  "homepage": "https://github.com/craftSumo-Code/notedrop",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/craftSumo-Code/notedrop.git"
+  },
   "scripts": {
     "format": "prettier --write .",
     "lint": "eslint --cache .",
@@ -30,7 +35,8 @@
     "@electron-toolkit/utils": "^4.0.0",
     "@phosphor-icons/react": "^2.1.10",
     "better-sqlite3": "^13.2.0",
-    "react-markdown": "^10.1.0"
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@electron-toolkit/eslint-config-prettier": "^3.0.1",

@@ -186,6 +186,38 @@ body {
   @apply my-4 border-border;
 }
 
+.markdown .table-scroll {
+  @apply my-3 overflow-x-auto;
+}
+
+.markdown th,
+.markdown td {
+  @apply border border-border px-3 py-1 text-left;
+}
+
+.markdown th {
+  @apply bg-surface font-bold;
+}
+
+.markdown .task-list-item {
+  @apply list-none;
+}
+
+/* Disabled checkboxes ignore accent-color, so these are drawn by hand */
+.markdown .task-list-item input {
+  @apply mr-0.5 -ml-5 inline-grid size-3.5 -translate-y-px appearance-none place-content-center
+    rounded-sm border border-muted align-middle;
+}
+
+.markdown .task-list-item input:checked {
+  @apply border-accent-600 bg-accent-600;
+}
+
+.markdown .task-list-item input:checked::before {
+  @apply mb-0.5 h-2 w-1 rotate-45 border-r-2 border-b-2 border-white;
+  content: '';
+}
+
 .markdown > :first-child {
   @apply mt-0;
 }

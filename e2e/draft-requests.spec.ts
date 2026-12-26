@@ -10,7 +10,7 @@ import {
   type Page
 } from '@playwright/test'
 import type { AgentRequest, Api } from '../src/shared/types'
-import { editorText } from './editor-text'
+import { TEXT_START, editorText } from './editor-text'
 import { appEnv } from './env'
 
 // The window of the app, as the code run with page.evaluate sees it
@@ -148,7 +148,7 @@ test('dos borradores: se escribe arriba, se cierra y se abre, y las marcas sigue
     const row = (await rows(page()).last().boundingBox())!
     expect(row.y).toBeGreaterThanOrEqual(under.y + under.height)
 
-    await body(page()).press('ControlOrMeta+ArrowUp')
+    await body(page()).press(TEXT_START)
     await page().keyboard.type('Título nuevo')
     await page().keyboard.press('Enter')
     await page().keyboard.press('Enter')
@@ -306,7 +306,7 @@ test('perder el párrafo por deshacer o cortar no quita el pedido', async () => 
     await expect.poll(() => savedBody(page(), 'Plan')).toBe('Arriba\n\n')
     expect(await requests(page())).toHaveLength(1)
 
-    await body(page()).press('ControlOrMeta+ArrowUp')
+    await body(page()).press(TEXT_START)
     await page().keyboard.press('Enter')
     await page().keyboard.press('Enter')
     await page().keyboard.press('ArrowUp')
@@ -326,7 +326,7 @@ test('perder el párrafo por deshacer o cortar no quita el pedido', async () => 
     await expect.poll(() => savedBody(page(), 'Deshacer')).toBe('')
     expect(await requests(page())).toHaveLength(2)
     await expect(rows(page())).toHaveCount(0)
-    await page().keyboard.press('ControlOrMeta+Shift+z')
+    await page().keyboard.press('ControlOrMeta+Shift+Z')
     await expect.poll(() => numbered(page())).toEqual([['1', 'Escrito recién']])
   })
 })
@@ -361,7 +361,7 @@ test('arrastrar o cortar y pegar el párrafo se lleva el pedido', async () => {
     await page().keyboard.press('Shift+Home')
     await page().keyboard.press('ControlOrMeta+x')
     await expect(rows(page())).toHaveCount(0)
-    await body(page()).press('ControlOrMeta+ArrowUp')
+    await body(page()).press(TEXT_START)
     await page().keyboard.press('ControlOrMeta+v')
     await page().keyboard.press('Enter')
     await page().keyboard.press('Enter')
@@ -404,7 +404,7 @@ test('cortar varios párrafos y pegarlos en el mismo lugar no mueve los pedidos'
     await expectSame()
 
     // From the paragraph before the marked one, leaving blank lines in its place
-    await body(page()).press('ControlOrMeta+ArrowUp')
+    await body(page()).press(TEXT_START)
     await page().keyboard.press('ArrowDown')
     await page().keyboard.press('ArrowDown')
     await page().keyboard.press('Shift+ArrowDown')

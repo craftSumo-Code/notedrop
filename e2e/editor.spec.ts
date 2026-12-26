@@ -9,7 +9,7 @@ import {
   type Locator,
   type Page
 } from '@playwright/test'
-import { editorText } from './editor-text'
+import { TEXT_END, editorText } from './editor-text'
 import { appEnv } from './env'
 
 type Session = { app: ElectronApplication; page: Page; body: Locator }
@@ -70,7 +70,7 @@ test('deshacer y rehacer alcanzan al menú / y a las listas', async () => {
 
     await page.keyboard.press('ControlOrMeta+z')
     await expect.poll(() => editorText(body)).toBe('/lista')
-    await page.keyboard.press('ControlOrMeta+Shift+z')
+    await page.keyboard.press('ControlOrMeta+Shift+Z')
     await expect.poll(() => editorText(body)).toBe('- ')
 
     await page.keyboard.type('uno')
@@ -133,7 +133,7 @@ test('en Dividido una nota larga scrollea dentro del editor', async () => {
     // Short in the preview on purpose: a taller preview stretches the row, as it did with a textarea
     for (const text of [Array(100).fill('x').join('\n'), 'a'.repeat(2000)]) {
       await body.fill(text)
-      await body.press('ControlOrMeta+ArrowDown')
+      await body.press(TEXT_END)
       await page.keyboard.type(' fin')
 
       await expect(body).toContainText('fin')
@@ -187,7 +187,7 @@ test('Home y Cmd+Izquierda van a la columna 0 de una línea sangrada', async () 
 
       const wrapped = 'palabra '.repeat(60)
       await body.fill(wrapped)
-      await body.press('ControlOrMeta+ArrowDown')
+      await body.press(TEXT_END)
       await page.keyboard.press(key)
       await page.keyboard.press(key)
       await page.keyboard.type('|')
@@ -225,7 +225,7 @@ test('cada nota abre con su texto y el menú / queda junto al cursor en una nota
     const long = Array.from({ length: 60 }, (_, i) => `renglón ${i + 1}`).join('\n')
 
     await body.fill(long)
-    await body.press('ControlOrMeta+ArrowDown')
+    await body.press(TEXT_END)
     await page.keyboard.type('\n/')
     const menu = page.getByRole('listbox', { name: 'Comandos', exact: true })
     await expect(menu).toBeInViewport()

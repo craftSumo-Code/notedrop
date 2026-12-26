@@ -179,7 +179,7 @@ test('no se puede escribir, pegar, borrar ni deshacer dentro de un bloqueado', a
     expect(await text(page)).toBe(sent)
 
     await page.keyboard.press('ControlOrMeta+z')
-    await page.keyboard.press('ControlOrMeta+Shift+z')
+    await page.keyboard.press('ControlOrMeta+Shift+Z')
     await page.keyboard.press('ControlOrMeta+u')
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.undo())
     await body(page).evaluate((element) => {

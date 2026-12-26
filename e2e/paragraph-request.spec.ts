@@ -10,7 +10,7 @@ import {
   type Page
 } from '@playwright/test'
 import type { AgentRequest, Api } from '../src/shared/types'
-import { editorText } from './editor-text'
+import { TEXT_END, TEXT_START, editorText } from './editor-text'
 import { appEnv } from './env'
 
 // The window of the app, as the code run with page.evaluate sees it
@@ -36,7 +36,7 @@ async function withNote(text: string, run: (session: Session) => Promise<void>):
     await body.click()
     if (text) {
       await body.fill(text)
-      await body.press('ControlOrMeta+ArrowDown')
+      await body.press(TEXT_END)
     }
     await run({ page, body })
   } finally {
@@ -124,7 +124,7 @@ test('el + aparece en el párrafo del mouse y, si no, en el del cursor', async (
     // A blank line between paragraphs has none
     await page.keyboard.press('ArrowUp')
     await expect(plus(page)).toHaveCount(0)
-    await body.press('ControlOrMeta+ArrowUp')
+    await body.press(TEXT_START)
     await expectPlusBeside(page, line(page, '## Plan'))
 
     await title(page).click()

@@ -1,6 +1,6 @@
 import { randomUUID } from 'crypto'
 import type Database from 'better-sqlite3'
-import type { AgentRequest, RequestChanges } from '../../shared/types'
+import type { AgentRequest, RequestChanges, UnsavedRequests } from '../../shared/types'
 import { chooseAgent } from '../agents/choose'
 import { listAgents } from './agents'
 import { getNote } from './notes'
@@ -166,6 +166,23 @@ export function removeRequest(db: Database.Database, id: string): void {
   if (result.changes === 0) {
     throw new Error('Pedido no encontrado')
   }
+}
+
+/** Best effort: one that fails, because it was already deleted, doesn't stop the others. */
+export function saveRequests(
+  db: Database.Database,
+  { moves, removals }: UnsavedRequests,
+  now = Date.now()
+): void {
+  const attempt = (save: () => void): void => {
+    try {
+      save()
+    } catch {
+      // Already deleted
+    }
+  }
+  for (const id of removals) attempt(() => removeRequest(db, id))
+  for (const [id, place] of moves) attempt(() => updateRequest(db, id, place, now))
 }
 
 /** Every draft of a note that isn't in the trash starts working; returns them. */

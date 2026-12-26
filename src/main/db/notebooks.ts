@@ -1,7 +1,12 @@
 import { randomUUID } from 'crypto'
 import type Database from 'better-sqlite3'
 import { notebookIcons } from '../../shared/types'
-import type { Notebook, NotebookIcon, TemplateResult } from '../../shared/types'
+import type {
+  DeleteNotebookResult,
+  Notebook,
+  NotebookIcon,
+  TemplateResult
+} from '../../shared/types'
 import { findTemplate } from '../../shared/notebookTemplates'
 import { ensureTag } from './tags'
 
@@ -29,6 +34,30 @@ const parentOfSql = `
 
 const moveSql = `
   UPDATE notebooks SET parent_id = ?, updated_at = ? WHERE id = ?
+`
+
+const renameSql = `
+  UPDATE notebooks SET name = ?, updated_at = ? WHERE id = ?
+`
+
+const childrenSql = `
+  SELECT id, name, parent_id, icon FROM notebooks WHERE parent_id = ? ORDER BY created_at, rowid
+`
+
+const liftSql = `
+  UPDATE notebooks SET name = ?, parent_id = ?, updated_at = ? WHERE id = ?
+`
+
+const deleteSql = `
+  DELETE FROM notebooks WHERE id = ?
+`
+
+const hasNotesSql = `
+  SELECT 1 FROM notes WHERE notebook_id = ? LIMIT 1
+`
+
+const moveNotesSql = `
+  UPDATE notes SET notebook_id = ? WHERE notebook_id = ?
 `
 
 const insertSql = `
@@ -133,4 +162,84 @@ export function moveNotebook(
   db.prepare(moveSql).run(parentId, now, id)
 
   return toNotebook({ ...row, parent_id: parentId })
+}
+
+export function renameNotebook(
+  db: Database.Database,
+  id: string,
+  name: string,
+  now = Date.now()
+): Notebook {
+  const row = db.prepare(rowByIdSql).get(id) as NotebookRow | undefined
+  if (!row) {
+    throw new Error('Notebook no encontrado')
+  }
+
+  const clean = name.trim()
+  if (!clean) {
+    throw new Error('Falta el nombre')
+  }
+  if (db.prepare(siblingByNameSql).get(clean, row.parent_id, id)) {
+    throw new Error('Ya existe ese notebook')
+  }
+
+  if (clean !== row.name) {
+    db.prepare(renameSql).run(clean, now, id)
+  }
+
+  return toNotebook({ ...row, name: clean })
+}
+
+/** `name`, or `name (2)`, `name (3)`… if the parent already has one. */
+function freeName(db: Database.Database, name: string, parentId: string | null): string {
+  let free = name
+  for (let n = 2; db.prepare(siblingByNameSql).get(free, parentId, null); n++) {
+    free = `${name} (${n})`
+  }
+  return free
+}
+
+/**
+ * Deletes only the notebook: its child notebooks and its notes (trashed ones too) go up to its
+ * parent. A root notebook has no parent to take the notes, so `notesTo` says where they go.
+ */
+export function deleteNotebook(
+  db: Database.Database,
+  id: string,
+  notesTo?: string,
+  now = Date.now()
+): DeleteNotebookResult {
+  return db.transaction(() => {
+    const row = db.prepare(rowByIdSql).get(id) as NotebookRow | undefined
+    if (!row) {
+      throw new Error('Notebook no encontrado')
+    }
+
+    const notebooks = listNotebooks(db)
+    if (notebooks.length === 1) {
+      throw new Error('No se puede borrar el único notebook')
+    }
+
+    let target: string | null = null
+    if (db.prepare(hasNotesSql).get(id)) {
+      target = row.parent_id ?? notesTo ?? null
+      if (!target || target === id || !notebooks.some((nb) => nb.id === target)) {
+        throw new Error('Falta el notebook para las notas')
+      }
+      // Keeps updated_at: the notes didn't change, so they stay in the same order
+      db.prepare(moveNotesSql).run(target, id)
+    }
+
+    // Deleted before its children go up, so one of them can take its name
+    db.pragma('defer_foreign_keys = ON')
+    const children = db.prepare(childrenSql).all(id) as NotebookRow[]
+    db.prepare(deleteSql).run(id)
+    for (const child of children) {
+      const name = freeName(db, child.name, row.parent_id)
+      db.prepare(liftSql).run(name, row.parent_id, now, child.id)
+    }
+
+    const left = listNotebooks(db)
+    return { notebooks: left, notesTo: left.find((nb) => nb.id === target) ?? null }
+  })()
 }
