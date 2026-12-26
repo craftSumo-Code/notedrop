@@ -1,3 +1,4 @@
+copyright: Copyright © 2026 craftSumo-Code
 appId: com.craftSumoCode.notedrop
 productName: noteDrop
 directories:
@@ -32,7 +33,7 @@ linux:
     - AppImage
     - snap
     - deb
-  maintainer: craftSumo-Code
+  maintainer: craftSumo-Code <g.danieltho@gmail.com>
   category: Utility
 appImage:
   artifactName: ${name}-${version}.${ext}

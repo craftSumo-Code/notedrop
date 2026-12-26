@@ -78,3 +78,7 @@ pnpm build:linux
 ```
 
 Los archivos quedan en `dist/`. Estos comandos no publican nada. La configuración está en `electron-builder.yml`.
+
+## Licencia
+
+Copyright © 2026 craftSumo-Code. Todos los derechos reservados. Ver [LICENSE](LICENSE).

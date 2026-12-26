@@ -4,6 +4,7 @@
   "description": "Notas en Markdown, organizadas en notebooks y etiquetas, guardadas en tu computadora",
   "main": "./out/main/index.js",
   "author": "craftSumo-Code",
+  "license": "UNLICENSED",
   "homepage": "https://github.com/craftSumo-Code/notedrop",
   "repository": {
     "type": "git",
