@@ -9,6 +9,8 @@ files:
   - '!{playwright.config.ts,vitest.config.ts,pnpm-workspace.yaml}'
   - '!electron.vite.config.{js,ts,mjs,cjs}'
   - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
+  # Compilado para una sola arquitectura; prebuilds/ trae el binario de cada sistema
+  - '!**/node_modules/better-sqlite3/build/**'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
 asarUnpack:
@@ -16,18 +18,22 @@ asarUnpack:
 win:
   executableName: notedrop
 nsis:
-  artifactName: notedrop-${version}-setup.${ext}
+  artifactName: notedrop-${version}-windows-setup.${ext}
   shortcutName: noteDrop
   uninstallDisplayName: noteDrop
   createDesktopShortcut: always
 mac:
+  # Firma local, sin certificado: sin ella macOS no abre la app en Apple Silicon.
+  # Al tener un certificado de Apple, quitar identity y hardenedRuntime.
+  identity: '-'
+  hardenedRuntime: false
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
     - NSDocumentsFolderUsageDescription: noteDrop guarda en Documentos las notas que exportás.
     - NSDownloadsFolderUsageDescription: noteDrop guarda en Descargas las notas que exportás.
   notarize: false
 dmg:
-  artifactName: ${name}-${version}.${ext}
+  artifactName: ${name}-${version}-mac-${arch}.${ext}
 linux:
   target:
     - AppImage

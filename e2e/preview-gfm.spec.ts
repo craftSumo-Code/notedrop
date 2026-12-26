@@ -28,6 +28,7 @@ test('la vista previa muestra tablas, casillas y notas al pie', async () => {
     const preview = page.getByRole('region', { name: 'Vista previa', exact: true })
 
     await page.getByRole('button', { name: 'Nueva nota', exact: true }).click()
+    await expect(page.getByRole('textbox', { name: 'Título', exact: true })).toHaveValue('')
     await page.getByRole('textbox', { name: 'Texto de la nota', exact: true }).fill(BODY)
     await page.locator('main').getByRole('button', { name: 'Vista previa', exact: true }).click()
 

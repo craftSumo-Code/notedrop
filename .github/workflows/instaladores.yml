@@ -1,0 +1,80 @@
+name: Instaladores
+
+on:
+  workflow_dispatch:
+  # Comprueba los instaladores cuando cambia lo que los define
+  pull_request:
+    paths:
+      - .github/workflows/instaladores.yml
+      - .github/scripts/probar-instalada.mjs
+      - electron-builder.yml
+      - build/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instaladores-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  instalador:
+    name: ${{ matrix.nombre }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nombre: Windows
+            runner: windows-latest
+            opciones: --win nsis --x64
+          - nombre: Mac con chip de Apple
+            runner: macos-latest
+            opciones: --mac dmg --arm64
+          - nombre: Mac con Intel
+            runner: macos-15-intel
+            opciones: --mac dmg --x64
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      # Sin scripts: better-sqlite3 ya trae el binario de cada sistema y no hace falta compilarlo
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm exec electron-vite build
+      # electron-builder no firma en los PR. Aquí la firma es local y no usa ningún certificado,
+      # así que se activa para probar el mismo instalador que se descarga.
+      - run: pnpm exec electron-builder ${{ matrix.opciones }} --publish never
+        env:
+          CSC_FOR_PULL_REQUEST: true
+
+      - name: Instalar y abrir la app (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-Item dist/*-setup.exe
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          node .github/scripts/probar-instalada.mjs "$env:LOCALAPPDATA\Programs\notedrop\notedrop.exe"
+
+      - name: Instalar y abrir la app (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach dist/*.dmg -mountpoint /tmp/notedrop -nobrowse -quiet
+          cp -R /tmp/notedrop/noteDrop.app "$RUNNER_TEMP/"
+          hdiutil detach /tmp/notedrop -quiet
+          codesign --verify --deep --strict "$RUNNER_TEMP/noteDrop.app"
+          node .github/scripts/probar-instalada.mjs "$RUNNER_TEMP/noteDrop.app/Contents/MacOS/noteDrop"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: |
+            dist/*.exe
+            dist/*.dmg
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
