@@ -47,7 +47,11 @@ jobs:
       # Sin scripts: better-sqlite3 ya trae el binario de cada sistema y no hace falta compilarlo
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm exec electron-vite build
+      # electron-builder no firma en los PR. Aquí la firma es local y no usa ningún certificado,
+      # así que se activa para probar el mismo instalador que se descarga.
       - run: pnpm exec electron-builder ${{ matrix.opciones }} --publish never
+        env:
+          CSC_FOR_PULL_REQUEST: true
 
       - name: Instalar y abrir la app (Windows)
         if: runner.os == 'Windows'
