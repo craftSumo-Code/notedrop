@@ -19,6 +19,19 @@ export function push(history: History, entry: Entry): History {
   return { entries, index: entries.length - 1 }
 }
 
+/** Entries of a view that no longer exists point to `to`; repeated neighbors become one. */
+export function replaceView(history: History, from: string, to: string): History {
+  let result: History = { entries: [], index: 0 }
+  history.entries.forEach((entry, i) => {
+    const next = push(
+      { ...result, index: result.entries.length - 1 },
+      entry.view === from ? { ...entry, view: to } : entry
+    )
+    result = { entries: next.entries, index: i <= history.index ? next.index : result.index }
+  })
+  return result
+}
+
 function step(
   history: History,
   delta: -1 | 1,

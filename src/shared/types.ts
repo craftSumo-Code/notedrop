@@ -42,6 +42,9 @@ export type Notebook = {
 
 export type TemplateResult = { notebooks: Notebook[]; tags: Tag[] }
 
+/** Every notebook left, and the one that received the notes (null if there were none). */
+export type DeleteNotebookResult = { notebooks: Notebook[]; notesTo: Notebook | null }
+
 export type Api = {
   notes: {
     list: () => Promise<Note[]>
@@ -70,10 +73,14 @@ export type Api = {
       parentId?: string
     ) => Promise<TemplateResult>
     move: (id: string, parentId: string | null) => Promise<Notebook>
+    rename: (id: string, name: string) => Promise<Notebook>
+    delete: (id: string, notesTo?: string) => Promise<DeleteNotebookResult>
   }
   tags: {
     list: () => Promise<Tag[]>
     create: (name: string) => Promise<Tag>
+    rename: (id: string, name: string) => Promise<Tag>
+    delete: (id: string) => Promise<void>
   }
   trash: {
     list: () => Promise<Note[]>

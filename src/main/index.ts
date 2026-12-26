@@ -19,10 +19,12 @@ import {
 import {
   createNotebook,
   createNotebookFromTemplate,
+  deleteNotebook,
   listNotebooks,
-  moveNotebook
+  moveNotebook,
+  renameNotebook
 } from './db/notebooks'
-import { createTag, listTags, tagNote, untagNote } from './db/tags'
+import { createTag, deleteTag, listTags, renameTag, tagNote, untagNote } from './db/tags'
 import type { NoteChanges, NoteStatus } from '../shared/types'
 
 // Tests pass their own database; keep their window state (localStorage) next to it
@@ -145,10 +147,18 @@ app.whenReady().then(() => {
   ipcMain.handle('notebooks:move', (_event, id: string, parentId: string | null) =>
     moveNotebook(db, id, parentId)
   )
+  ipcMain.handle('notebooks:rename', (_event, id: string, name: string) =>
+    renameNotebook(db, id, name)
+  )
+  ipcMain.handle('notebooks:delete', (_event, id: string, notesTo?: string) =>
+    deleteNotebook(db, id, notesTo)
+  )
   ipcMain.handle('notes:tag', (_event, id: string, tagId: string) => tagNote(db, id, tagId))
   ipcMain.handle('notes:untag', (_event, id: string, tagId: string) => untagNote(db, id, tagId))
   ipcMain.handle('tags:list', () => listTags(db))
   ipcMain.handle('tags:create', (_event, name: string) => createTag(db, name))
+  ipcMain.handle('tags:rename', (_event, id: string, name: string) => renameTag(db, id, name))
+  ipcMain.handle('tags:delete', (_event, id: string) => deleteTag(db, id))
   ipcMain.handle('notes:favorite', (_event, id: string, favorite: boolean) =>
     setFavorite(db, id, favorite)
   )

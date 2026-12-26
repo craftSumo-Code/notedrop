@@ -10,19 +10,24 @@ import {
   TrashIcon
 } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
-import type { Notebook, Tag } from '../../../shared/types'
+import type { Note, Notebook, Tag } from '../../../shared/types'
 import { childrenOf, pathTo, searchTree } from '../lib/notebooks'
 import { notebookIcon } from '../lib/notebookIcons'
 import { searchByName } from '../lib/search'
 import type { SidebarSections } from '../lib/sidebarSections'
 import ContextMenu from './ContextMenu'
+import DeleteNotebookDialog from './DeleteNotebookDialog'
+import DeleteTagDialog from './DeleteTagDialog'
 import MoveNotebookDialog from './MoveNotebookDialog'
 import NewNotebookDialog from './NewNotebookDialog'
 import NotebookIcon from './NotebookIcon'
+import RenameDialog from './RenameDialog'
 import StatusIcon from './StatusIcon'
 import { listedStatuses, statusKey, statusLabels } from '../lib/status'
 
 const tagColors = ['bg-accent-500', 'bg-red', 'bg-yellow', 'bg-green']
+
+type MenuPosition = { x: number; y: number }
 
 type ItemProps = {
   icon?: Icon
@@ -33,6 +38,7 @@ type ItemProps = {
   selected: boolean
   indent?: number
   onClick: () => void
+  onMenu?: (position: MenuPosition) => void
 }
 
 function Item({
@@ -43,11 +49,19 @@ function Item({
   count,
   selected,
   indent = 19,
-  onClick
+  onClick,
+  onMenu
 }: ItemProps): React.JSX.Element {
   return (
     <button
       onClick={onClick}
+      onContextMenu={
+        onMenu &&
+        ((e) => {
+          e.preventDefault()
+          onMenu({ x: e.clientX, y: e.clientY })
+        })
+      }
       data-selected={selected}
       style={{ paddingLeft: indent }}
       className="flex h-row w-full items-center gap-1.5 pr-4 text-left text-sm text-fg
@@ -217,7 +231,7 @@ type NotebookNodeProps = {
   onToggle?: (id: string) => void
   onSelect: (key: string) => void
   onEnter: (id: string) => void
-  onMenu: (id: string, position: { x: number; y: number }) => void
+  onMenu: (id: string, position: MenuPosition) => void
 }
 
 function NotebookNode(props: NotebookNodeProps): React.JSX.Element {
@@ -321,6 +335,7 @@ function Breadcrumb({ path, onRoot, onEnter }: BreadcrumbProps): React.JSX.Eleme
 }
 
 type Props = {
+  notes: Note[]
   notebooks: Notebook[]
   tags: Tag[]
   counts: Record<string, number>
@@ -335,10 +350,17 @@ type Props = {
     onNewTags?: () => void
   ) => Promise<boolean>
   onMoveNotebook: (id: string, parentId: string | null) => Promise<boolean>
+  onRenameNotebook: (id: string, name: string) => Promise<boolean>
+  onDeleteNotebook: (id: string, notesTo?: string) => Promise<boolean>
   onCreateTag: (name: string) => Promise<boolean>
+  onRenameTag: (id: string, name: string) => Promise<boolean>
+  onDeleteTag: (id: string) => Promise<boolean>
 }
 
+type Action = { kind: 'move' | 'rename' | 'delete'; id: string }
+
 export default function Sidebar({
+  notes,
   notebooks,
   tags,
   counts,
@@ -348,12 +370,17 @@ export default function Sidebar({
   onSelect,
   onCreateNotebook,
   onMoveNotebook,
-  onCreateTag
+  onRenameNotebook,
+  onDeleteNotebook,
+  onCreateTag,
+  onRenameTag,
+  onDeleteTag
 }: Props): React.JSX.Element {
   const [adding, setAdding] = useState<Adding>(null)
   const [root, setRoot] = useState<string | null>(null)
-  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
-  const [moving, setMoving] = useState<string | null>(null)
+  // The open menu and dialog belong to a notebook or a tag: the id tells which
+  const [menu, setMenu] = useState<({ id: string } & MenuPosition) | null>(null)
+  const [action, setAction] = useState<Action | null>(null)
   // null while the search field is closed
   const [notebookQuery, setNotebookQuery] = useState<string | null>(null)
   const [tagQuery, setTagQuery] = useState<string | null>(null)
@@ -451,7 +478,10 @@ export default function Sidebar({
   }
 
   const menuNotebook = notebooks.find((nb) => nb.id === menu?.id)
-  const movingNotebook = notebooks.find((nb) => nb.id === moving)
+  const menuTag = tags.find((t) => t.id === menu?.id)
+  const actionNotebook = notebooks.find((nb) => nb.id === action?.id)
+  const actionTag = tags.find((t) => t.id === action?.id)
+  const closeAction = (): void => setAction(null)
   const addingParentId = adding?.kind === 'notebook' ? adding.parentId : undefined
 
   return (
@@ -532,7 +562,23 @@ export default function Sidebar({
           <ContextMenu
             label={`Acciones de ${menuNotebook.name}`}
             position={menu}
-            entries={[{ label: 'Mover notebook…', onSelect: () => setMoving(menu.id) }]}
+            entries={[
+              {
+                label: 'Renombrar notebook…',
+                onSelect: () => setAction({ kind: 'rename', id: menu.id })
+              },
+              {
+                label: 'Mover notebook…',
+                onSelect: () => setAction({ kind: 'move', id: menu.id })
+              },
+              'separator',
+              {
+                label: 'Borrar notebook…',
+                // New notes always need a notebook
+                disabled: notebooks.length === 1,
+                onSelect: () => setAction({ kind: 'delete', id: menu.id })
+              }
+            ]}
             onClose={() => setMenu(null)}
           />
         </div>
@@ -588,8 +634,29 @@ export default function Sidebar({
             count={counts[t.id] ?? 0}
             selected={selected === t.id}
             onClick={() => onSelect(t.id)}
+            onMenu={(position) => setMenu({ id: t.id, ...position })}
           />
         ))}
+      {menu && menuTag && (
+        <div>
+          <ContextMenu
+            label={`Acciones de ${menuTag.name}`}
+            position={menu}
+            entries={[
+              {
+                label: 'Renombrar etiqueta…',
+                onSelect: () => setAction({ kind: 'rename', id: menu.id })
+              },
+              'separator',
+              {
+                label: 'Borrar etiqueta…',
+                onSelect: () => setAction({ kind: 'delete', id: menu.id })
+              }
+            ]}
+            onClose={() => setMenu(null)}
+          />
+        </div>
+      )}
       {!!tagQuery?.trim() && listedTags.length === 0 && (
         <NoResults>Ninguna etiqueta coincide</NoResults>
       )}
@@ -606,12 +673,51 @@ export default function Sidebar({
         </>
       )}
 
-      {movingNotebook && (
+      {action?.kind === 'move' && actionNotebook && (
         <MoveNotebookDialog
-          notebook={movingNotebook}
+          notebook={actionNotebook}
           notebooks={notebooks}
-          onMove={(parentId) => moveNotebook(movingNotebook.id, parentId)}
-          onClose={() => setMoving(null)}
+          onMove={(parentId) => moveNotebook(actionNotebook.id, parentId)}
+          onClose={closeAction}
+        />
+      )}
+
+      {action?.kind === 'rename' && actionNotebook && (
+        <RenameDialog
+          label="Nombre del notebook"
+          name={actionNotebook.name}
+          failedMessage="No se pudo renombrar. Puede que ya haya un notebook con ese nombre en el mismo lugar."
+          onRename={(name) => onRenameNotebook(actionNotebook.id, name)}
+          onClose={closeAction}
+        />
+      )}
+
+      {action?.kind === 'rename' && actionTag && (
+        <RenameDialog
+          label="Nombre de la etiqueta"
+          name={actionTag.name}
+          failedMessage="No se pudo renombrar. Puede que ya haya una etiqueta con ese nombre."
+          onRename={(name) => onRenameTag(actionTag.id, name)}
+          onClose={closeAction}
+        />
+      )}
+
+      {action?.kind === 'delete' && actionNotebook && (
+        <DeleteNotebookDialog
+          notebook={actionNotebook}
+          notebooks={notebooks}
+          notes={notes.filter((n) => n.notebookId === actionNotebook.id)}
+          onDelete={(notesTo) => onDeleteNotebook(actionNotebook.id, notesTo)}
+          onClose={closeAction}
+        />
+      )}
+
+      {action?.kind === 'delete' && actionTag && (
+        <DeleteTagDialog
+          tag={actionTag}
+          noteCount={notes.filter((n) => n.tags.some((t) => t.id === actionTag.id)).length}
+          onDelete={() => onDeleteTag(actionTag.id)}
+          onClose={closeAction}
         />
       )}
 

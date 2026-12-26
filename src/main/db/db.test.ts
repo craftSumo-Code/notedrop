@@ -20,10 +20,12 @@ import {
 import {
   createNotebook,
   createNotebookFromTemplate,
+  deleteNotebook,
   listNotebooks,
-  moveNotebook
+  moveNotebook,
+  renameNotebook
 } from './notebooks'
-import { createTag, listTags, tagNote, untagNote } from './tags'
+import { createTag, deleteTag, listTags, renameTag, tagNote, untagNote } from './tags'
 import { seedIfEmpty } from './seed'
 
 const NOW = 1_800_000_000_000
@@ -350,6 +352,104 @@ describe('base de datos', () => {
     expect(() => moveNotebook(db, trabajo, 'x')).toThrow(/Notebook padre no encontrado/)
   })
 
+  it('renombra un notebook, sin espacios de más, y sus notas lo muestran', () => {
+    const trabajo = notebookId(db, 'Trabajo')
+
+    expect(renameNotebook(db, trabajo, '  Oficina  ')).toEqual({
+      id: trabajo,
+      name: 'Oficina',
+      parentId: null,
+      icon: null
+    })
+    expect(listNotebooks(db)[0].name).toBe('Oficina')
+    expect(getNote(db, noteId(db, 'Checklist de deploy'))?.notebook).toBe('Oficina')
+  })
+
+  it('no renombra con un nombre vacío, repetido entre hermanos o un notebook que no existe', () => {
+    const trabajo = notebookId(db, 'Trabajo')
+    const child = createNotebook(db, 'Clientes', NOW, trabajo)
+
+    expect(() => renameNotebook(db, trabajo, '  ')).toThrow(/Falta el nombre/)
+    expect(() => renameNotebook(db, trabajo, 'Ideas')).toThrow(/Ya existe ese notebook/)
+    expect(() => renameNotebook(db, 'x', 'Nuevo')).toThrow(/Notebook no encontrado/)
+    expect(renameNotebook(db, trabajo, 'Trabajo').name).toBe('Trabajo')
+    expect(renameNotebook(db, child.id, 'Ideas').name).toBe('Ideas')
+  })
+
+  it('borrar un notebook hijo sube sus notas y sus notebooks al padre', () => {
+    const trabajo = notebookId(db, 'Trabajo')
+    const clientes = createNotebook(db, 'Clientes', NOW, trabajo)
+    const acme = createNotebook(db, 'Acme', NOW, clientes.id)
+    const note = createNote(db, NOW, clientes.id)
+    const trashed = createNote(db, NOW, clientes.id)
+    const inAcme = createNote(db, NOW, acme.id)
+    trashNote(db, trashed.id, NOW + 1_000)
+
+    const result = deleteNotebook(db, clientes.id, undefined, NOW + 60_000)
+
+    expect(result.notesTo?.id).toBe(trabajo)
+    expect(result.notebooks).toEqual(listNotebooks(db))
+    expect(result.notebooks.some((nb) => nb.id === clientes.id)).toBe(false)
+    expect(result.notebooks.find((nb) => nb.id === acme.id)?.parentId).toBe(trabajo)
+    expect(getNote(db, note.id)).toEqual({ ...note, notebookId: trabajo, notebook: 'Trabajo' })
+    expect(getNote(db, trashed.id)).toMatchObject({
+      notebookId: trabajo,
+      deletedAt: NOW + 1_000
+    })
+    expect(getNote(db, inAcme.id)?.notebookId).toBe(acme.id)
+  })
+
+  it('borrar un notebook raíz manda sus notas al elegido y sus notebooks a la raíz', () => {
+    const trabajo = notebookId(db, 'Trabajo')
+    const personal = notebookId(db, 'Personal')
+    const clientes = createNotebook(db, 'Clientes', NOW, trabajo)
+    const total = listNotes(db).length
+
+    const result = deleteNotebook(db, trabajo, personal)
+
+    expect(result.notesTo?.id).toBe(personal)
+    expect(result.notebooks.find((nb) => nb.id === clientes.id)?.parentId).toBeNull()
+    expect(getNote(db, noteId(db, 'Checklist de deploy'))?.notebookId).toBe(personal)
+    expect(listNotes(db)).toHaveLength(total)
+  })
+
+  it('un notebook raíz con notas no se borra sin un destino válido', () => {
+    const trabajo = notebookId(db, 'Trabajo')
+
+    for (const target of [undefined, trabajo, 'x']) {
+      expect(() => deleteNotebook(db, trabajo, target)).toThrow(/Falta el notebook para las notas/)
+    }
+    expect(() => deleteNotebook(db, 'x')).toThrow(/Notebook no encontrado/)
+    expect(listNotebooks(db)).toHaveLength(4)
+  })
+
+  it('un notebook raíz vacío se borra sin destino', () => {
+    const vacio = createNotebook(db, 'Vacío', NOW)
+
+    expect(deleteNotebook(db, vacio.id).notesTo).toBeNull()
+    expect(listNotebooks(db)).toHaveLength(4)
+  })
+
+  it('al subir, un hijo con nombre repetido se numera y puede tomar el del borrado', () => {
+    const trabajo = notebookId(db, 'Trabajo')
+    const ideas = createNotebook(db, 'Ideas', NOW, trabajo)
+    const same = createNotebook(db, 'Trabajo', NOW, trabajo)
+
+    const { notebooks } = deleteNotebook(db, trabajo, ideas.id)
+
+    expect(notebooks.find((nb) => nb.id === ideas.id)?.name).toBe('Ideas (2)')
+    expect(notebooks.find((nb) => nb.id === same.id)?.name).toBe('Trabajo')
+    expect(db.pragma('foreign_key_check')).toEqual([])
+  })
+
+  it('no borra el único notebook', () => {
+    const [last, ...others] = listNotebooks(db)
+    for (const nb of others) deleteNotebook(db, nb.id, last.id)
+
+    expect(() => deleteNotebook(db, last.id)).toThrow(/único notebook/)
+    expect(listNotes(db)).toHaveLength(4)
+  })
+
   it('crea una nota en el notebook elegido', () => {
     const ideas = notebookId(db, 'Ideas')
     const note = createNote(db, NOW + 1_000, ideas)
@@ -421,6 +521,39 @@ describe('base de datos', () => {
     expect(listTags(db)).toHaveLength(4)
     expect(createTag(db, 'Todo', NOW).name).toBe('Todo')
     expect(listTags(db)).toHaveLength(5)
+  })
+
+  it('renombra una etiqueta y sus notas la muestran', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    const todo = tagId(db, 'todo')
+    tagNote(db, id, todo, NOW)
+
+    expect(renameTag(db, todo, '  pendiente ')).toEqual({ id: todo, name: 'pendiente' })
+    expect(getNote(db, id)?.tags).toEqual([{ id: todo, name: 'pendiente' }])
+  })
+
+  it('no renombra una etiqueta con un nombre vacío, repetido o si no existe', () => {
+    const todo = tagId(db, 'todo')
+
+    expect(() => renameTag(db, todo, '  ')).toThrow(/Falta el nombre/)
+    expect(() => renameTag(db, todo, 'ideas')).toThrow(/Ya existe esa etiqueta/)
+    expect(() => renameTag(db, 'x', 'nueva')).toThrow(/Etiqueta no encontrada/)
+    expect(renameTag(db, todo, 'todo').name).toBe('todo')
+  })
+
+  it('borra una etiqueta sin borrar ni cambiar la fecha de sus notas', () => {
+    const id = noteId(db, 'Checklist de deploy')
+    const todo = tagId(db, 'todo')
+    tagNote(db, id, todo, NOW)
+    tagNote(db, id, tagId(db, 'ideas'), NOW)
+
+    deleteTag(db, todo)
+
+    expect(listTags(db).map((t) => t.name)).toEqual(['electron', 'laravel', 'ideas'])
+    expect(getNote(db, id)?.tags.map((t) => t.name)).toEqual(['ideas'])
+    expect(getNote(db, id)?.updatedAt).toBe(NOW)
+    expect(listNotes(db)).toHaveLength(4)
+    expect(() => deleteTag(db, todo)).toThrow(/Etiqueta no encontrada/)
   })
 
   it('las notas de ejemplo no tienen etiquetas', () => {
