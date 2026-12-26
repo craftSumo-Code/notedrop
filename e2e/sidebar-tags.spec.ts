@@ -136,16 +136,25 @@ test('con muchas etiquetas el sidebar usa una barra fina y las etiquetas se pued
       const r = el.getBoundingClientRect()
       return { x: r.left + el.clientWidth + 3, y: r.top + 20 }
     })
-    const thumbColor = (): Promise<Buffer> =>
-      page.screenshot({ clip: { x: bar.x - 0.5, y: bar.y, width: 1, height: 1 } })
+    // page.screenshot() cancela el hover en Linux: se captura desde el proceso principal
+    const thumbColor = (): Promise<string> =>
+      app!.evaluate(
+        async ({ BrowserWindow }, { x, y }) => {
+          const [window] = BrowserWindow.getAllWindows()
+          const image = await window.webContents.capturePage({ x, y, width: 1, height: 1 })
+          return image.toBitmap().toString('hex')
+        },
+        { x: Math.floor(bar.x), y: Math.floor(bar.y) }
+      )
     await page.mouse.move(100, 300)
     const idle = await thumbColor()
+    expect(idle).not.toBe('')
     // macOS puede mandar un mouseleave con la posición del mouse real poco después de cada
     // movimiento simulado y cancelar el hover: se captura sin esperar y se reintenta.
     await expect(async () => {
       await page.mouse.move(100, 300)
       await page.mouse.move(bar.x, bar.y)
-      expect((await thumbColor()).equals(idle)).toBe(false)
+      expect(await thumbColor()).not.toBe(idle)
     }).toPass({ intervals: [100], timeout: 10_000 })
     await page.mouse.move(100, 300)
 

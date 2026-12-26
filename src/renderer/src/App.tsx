@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Sidebar from './components/Sidebar'
 import NoteList from './components/NoteList'
 import Editor from './components/Editor'
@@ -185,7 +185,8 @@ function App(): React.JSX.Element {
   const visibleNotes = sortNotes(searchNotes(viewNotes, query), sort)
   const selectedNote = visibleNotes.find((n) => n.id === selectedId)
 
-  useEffect(() => {
+  // Layout effects: saved before the change is painted, so closing the app right away keeps it
+  useLayoutEffect(() => {
     try {
       localStorage.setItem(SIDEBAR_VISIBLE_KEY, String(sidebarVisible))
     } catch {
@@ -193,7 +194,7 @@ function App(): React.JSX.Element {
     }
   }, [sidebarVisible])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     saveSidebarSections(sidebarSections)
   }, [sidebarSections])
 
