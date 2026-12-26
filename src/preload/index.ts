@@ -7,6 +7,7 @@ const api: Api = {
     list: () => ipcRenderer.invoke('notes:list'),
     create: (notebookId) => ipcRenderer.invoke('notes:create', notebookId),
     update: (id, changes) => ipcRenderer.invoke('notes:update', id, changes),
+    updateSync: (id, changes) => ipcRenderer.sendSync('notes:updateSync', id, changes),
     move: (id, notebookId) => ipcRenderer.invoke('notes:move', id, notebookId),
     tag: (id, tagId) => ipcRenderer.invoke('notes:tag', id, tagId),
     untag: (id, tagId) => ipcRenderer.invoke('notes:untag', id, tagId),

@@ -47,6 +47,8 @@ export type Api = {
     list: () => Promise<Note[]>
     create: (notebookId?: string) => Promise<Note>
     update: (id: string, changes: NoteChanges) => Promise<Note>
+    /** Blocks until saved; only for when the page is closing. Returns whether it was saved. */
+    updateSync: (id: string, changes: NoteChanges) => boolean
     move: (id: string, notebookId: string) => Promise<Note>
     tag: (id: string, tagId: string) => Promise<Note>
     untag: (id: string, tagId: string) => Promise<Note>
