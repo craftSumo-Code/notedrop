@@ -6,6 +6,7 @@ const api: Api = {
   notes: {
     list: () => ipcRenderer.invoke('notes:list'),
     create: (notebookId) => ipcRenderer.invoke('notes:create', notebookId),
+    createFromTemplate: (templateId) => ipcRenderer.invoke('notes:createFromTemplate', templateId),
     update: (id, changes) => ipcRenderer.invoke('notes:update', id, changes),
     updateSync: (id, changes, requests) =>
       ipcRenderer.sendSync('notes:updateSync', id, changes, requests),

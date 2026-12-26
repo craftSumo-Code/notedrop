@@ -86,6 +86,7 @@ export type Api = {
   notes: {
     list: () => Promise<Note[]>
     create: (notebookId?: string) => Promise<Note>
+    createFromTemplate: (templateId: string) => Promise<Note>
     update: (id: string, changes: NoteChanges) => Promise<Note>
     /** Blocks until saved; only for when the page is closing. Returns whether it was saved. */
     updateSync: (id: string, changes: NoteChanges, requests: UnsavedRequests) => boolean

@@ -9,6 +9,7 @@ import { openDatabase } from './db'
 import { listAgents } from './db/agents'
 import {
   createNote,
+  createNoteFromTemplate,
   emptyTrash,
   listNotes,
   listTrash,
@@ -174,6 +175,9 @@ app.whenReady().then(() => {
   })
   ipcMain.handle('notes:create', (_event, notebookId?: string) =>
     createNote(db, Date.now(), notebookId)
+  )
+  ipcMain.handle('notes:createFromTemplate', (_event, templateId: string) =>
+    createNoteFromTemplate(db, templateId)
   )
   ipcMain.handle('notes:update', (_event, id: string, changes: NoteChanges) =>
     updateNote(db, id, changes)

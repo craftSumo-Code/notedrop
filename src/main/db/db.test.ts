@@ -8,6 +8,7 @@ import { openDatabase } from './index'
 import { listAgents } from './agents'
 import {
   createNote,
+  createNoteFromTemplate,
   emptyTrash,
   getNote,
   listNotes,
@@ -248,6 +249,29 @@ describe('base de datos', () => {
 
     expect(() => moveNotebook(db, ideas, trabajo)).toThrow(/Ya existe un notebook con ese nombre/)
     expect(listNotebooks(db).find((nb) => nb.id === ideas)?.parentId).toBeNull()
+  })
+
+  it('crea una nota desde una plantilla, en el Inbox y con la fecha del día', () => {
+    const day = new Date(2026, 11, 26, 10).getTime()
+
+    const note = createNoteFromTemplate(db, 'meeting', day)
+
+    expect(note).toMatchObject({
+      title: 'Reunión del 26 de diciembre',
+      notebook: 'Inbox',
+      createdAt: day,
+      updatedAt: day
+    })
+    expect(note.body).toContain('**Fecha:** 26 de diciembre\n')
+    expect(note.body).toContain('## Tareas\n\n- [ ] \n')
+    expect(getNote(db, note.id)).toEqual(note)
+  })
+
+  it('una plantilla de nota que no existe no crea nada', () => {
+    const before = count(db, 'notes')
+
+    expect(() => createNoteFromTemplate(db, 'x', NOW)).toThrow(/Plantilla no encontrada/)
+    expect(count(db, 'notes')).toBe(before)
   })
 
   it('crea un notebook desde la plantilla de desarrollo de producto', () => {

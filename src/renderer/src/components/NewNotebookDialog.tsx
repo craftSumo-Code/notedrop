@@ -7,6 +7,8 @@ const EMPTY = 'empty'
 
 type Props = {
   parentName?: string
+  /** The template chosen when it opens; an empty notebook without it. */
+  templateId?: string
   onCreate: (name: string, templateId?: string) => Promise<boolean>
   onClose: () => void
 }
@@ -41,6 +43,7 @@ function Option({ value, checked, onSelect, children }: OptionProps): React.JSX.
 
 export default function NewNotebookDialog({
   parentName,
+  templateId,
   onCreate,
   onClose
 }: Props): React.JSX.Element {
@@ -49,7 +52,7 @@ export default function NewNotebookDialog({
   const [name, setName] = useState('')
   const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [start, setStart] = useState(EMPTY)
+  const [start, setStart] = useState(templateId ?? EMPTY)
 
   useEffect(() => {
     dialogRef.current?.showModal()
