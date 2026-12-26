@@ -153,6 +153,7 @@ test('con un menú del editor abierto, Esc cierra primero el diálogo que está 
     const dialog = page.getByRole('dialog')
 
     await page.getByRole('button', { name: 'Nueva nota', exact: true }).click()
+    await expect(page.getByRole('textbox', { name: 'Título', exact: true })).toHaveValue('')
     await page.getByTitle('Cambiar notebook').click()
     await page.getByTitle('Nuevo notebook', { exact: true }).click()
     await expect(dialog).toBeVisible()

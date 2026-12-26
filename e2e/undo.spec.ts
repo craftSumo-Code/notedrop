@@ -13,6 +13,7 @@ test.beforeEach(async () => {
   app = await _electron.launch({ args: ['.'], env: appEnv(join(dir, 'test.db')) })
   page = await app.firstWindow()
   await page.getByRole('button', { name: 'Nueva nota', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: 'Título', exact: true })).toHaveValue('')
   await page.getByRole('textbox', { name: 'Texto de la nota', exact: true }).click()
 })
 

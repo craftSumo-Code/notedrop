@@ -17,6 +17,7 @@ test('Enter en una lista enumerada sigue con el próximo número y sale en un í
     const menu = page.getByRole('listbox', { name: 'Comandos', exact: true })
 
     await page.getByRole('button', { name: 'Nueva nota', exact: true }).click()
+    await expect(page.getByRole('textbox', { name: 'Título', exact: true })).toHaveValue('')
     await body.click()
 
     await page.keyboard.type('/numerada')
