@@ -21,6 +21,14 @@ const insertSql = `
   INSERT INTO tags (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)
 `
 
+const renameSql = `
+  UPDATE tags SET name = ?, updated_at = ? WHERE id = ?
+`
+
+const deleteSql = `
+  DELETE FROM tags WHERE id = ?
+`
+
 const insertNoteTagSql = `
   INSERT OR IGNORE INTO note_tags (note_id, tag_id) VALUES (?, ?)
 `
@@ -51,6 +59,35 @@ export function createTag(db: Database.Database, name: string, now = Date.now())
   db.prepare(insertSql).run(id, clean, now, now)
 
   return { id, name: clean }
+}
+
+export function renameTag(db: Database.Database, id: string, name: string, now = Date.now()): Tag {
+  if (!db.prepare(byIdSql).get(id)) {
+    throw new Error('Etiqueta no encontrada')
+  }
+
+  const clean = name.trim()
+  if (!clean) {
+    throw new Error('Falta el nombre')
+  }
+
+  const existing = db.prepare(byNameSql).get(clean) as { id: string } | undefined
+  if (existing && existing.id !== id) {
+    throw new Error('Ya existe esa etiqueta')
+  }
+
+  if (!existing) {
+    db.prepare(renameSql).run(clean, now, id)
+  }
+
+  return { id, name: clean }
+}
+
+/** Notes only lose the tag (note_tags cascades). */
+export function deleteTag(db: Database.Database, id: string): void {
+  if (db.prepare(deleteSql).run(id).changes === 0) {
+    throw new Error('Etiqueta no encontrada')
+  }
 }
 
 /** Returns the tag with that name, creating it if it doesn't exist. */

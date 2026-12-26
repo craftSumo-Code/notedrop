@@ -48,6 +48,14 @@ export function subtreeIds(notebooks: Notebook[], id: string): Set<string> {
   return ids
 }
 
+/** The tree once `id` is deleted: its children go up to its parent. */
+export function withoutNotebook(notebooks: Notebook[], id: string): Notebook[] {
+  const parentId = notebooks.find((nb) => nb.id === id)?.parentId ?? null
+  return notebooks
+    .filter((nb) => nb.id !== id)
+    .map((nb) => (nb.parentId === id ? { ...nb, parentId } : nb))
+}
+
 export function withSubtreeCounts(
   counts: Record<string, number>,
   notebooks: Notebook[]

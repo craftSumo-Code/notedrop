@@ -6,7 +6,7 @@ import { countNotes } from './lib/counts'
 import { searchNotes } from './lib/search'
 import { loadSidebarSections, saveSidebarSections } from './lib/sidebarSections'
 import { nextSort, parseSort, sortNotes } from './lib/sort'
-import { back, forward, push, startHistory } from './lib/history'
+import { back, forward, push, replaceView, startHistory } from './lib/history'
 import type { History } from './lib/history'
 import type { Sort, SortField } from './lib/sort'
 import { subtreeIds, withSubtreeCounts } from './lib/notebooks'
@@ -377,6 +377,70 @@ function App(): React.JSX.Element {
     }
   }
 
+  // The view of something deleted goes to `to`; the open note stays open
+  const leaveView = (id: string, to: string): void => {
+    setSelected((view) => (view === id ? to : view))
+    setHistory((h) => replaceView(h, id, to))
+  }
+
+  const handleRenameNotebook = async (id: string, name: string): Promise<boolean> => {
+    try {
+      const renamed = await window.api.notebooks.rename(id, name)
+      setNotebooks((list) => list.map((nb) => (nb.id === id ? renamed : nb)))
+      setNotes((list) =>
+        list.map((n) => (n.notebookId === id ? { ...n, notebook: renamed.name } : n))
+      )
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const handleDeleteNotebook = async (id: string, notesTo?: string): Promise<boolean> => {
+    try {
+      const parentId = notebooks.find((nb) => nb.id === id)?.parentId
+      const result = await window.api.notebooks.delete(id, notesTo)
+      const target = result.notesTo
+      setNotebooks(result.notebooks)
+      if (target) {
+        setNotes((list) =>
+          list.map((n) =>
+            n.notebookId === id ? { ...n, notebookId: target.id, notebook: target.name } : n
+          )
+        )
+      }
+      leaveView(id, parentId ?? 'all')
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const handleRenameTag = async (id: string, name: string): Promise<boolean> => {
+    try {
+      const renamed = await window.api.tags.rename(id, name)
+      const rename = (list: Tag[]): Tag[] => list.map((t) => (t.id === id ? renamed : t))
+      setTags(rename)
+      setNotes((list) => list.map((n) => ({ ...n, tags: rename(n.tags) })))
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const handleDeleteTag = async (id: string): Promise<boolean> => {
+    try {
+      await window.api.tags.delete(id)
+      const without = (list: Tag[]): Tag[] => list.filter((t) => t.id !== id)
+      setTags(without)
+      setNotes((list) => list.map((n) => ({ ...n, tags: without(n.tags) })))
+      leaveView(id, 'all')
+      return true
+    } catch {
+      return false
+    }
+  }
+
   const handleCreateTag = async (name: string): Promise<boolean> => {
     try {
       const tag = await window.api.tags.create(name)
@@ -528,6 +592,7 @@ function App(): React.JSX.Element {
           <div className="drag h-list-header shrink-0" />
           <div className="scroll-thin mr-1 min-h-0 flex-1 overflow-y-auto pb-3">
             <Sidebar
+              notes={notes}
               notebooks={notebooks}
               tags={tags}
               counts={withSubtreeCounts(countNotes(notes), notebooks)}
@@ -537,7 +602,11 @@ function App(): React.JSX.Element {
               onSelect={handleSelect}
               onCreateNotebook={handleCreateNotebook}
               onMoveNotebook={handleMoveNotebook}
+              onRenameNotebook={handleRenameNotebook}
+              onDeleteNotebook={handleDeleteNotebook}
               onCreateTag={handleCreateTag}
+              onRenameTag={handleRenameTag}
+              onDeleteTag={handleDeleteTag}
             />
           </div>
         </aside>

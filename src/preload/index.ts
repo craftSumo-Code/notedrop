@@ -24,11 +24,15 @@ const api: Api = {
     create: (name, parentId) => ipcRenderer.invoke('notebooks:create', name, parentId),
     createFromTemplate: (name, templateId, parentId) =>
       ipcRenderer.invoke('notebooks:createFromTemplate', name, templateId, parentId),
-    move: (id, parentId) => ipcRenderer.invoke('notebooks:move', id, parentId)
+    move: (id, parentId) => ipcRenderer.invoke('notebooks:move', id, parentId),
+    rename: (id, name) => ipcRenderer.invoke('notebooks:rename', id, name),
+    delete: (id, notesTo) => ipcRenderer.invoke('notebooks:delete', id, notesTo)
   },
   tags: {
     list: () => ipcRenderer.invoke('tags:list'),
-    create: (name) => ipcRenderer.invoke('tags:create', name)
+    create: (name) => ipcRenderer.invoke('tags:create', name),
+    rename: (id, name) => ipcRenderer.invoke('tags:rename', id, name),
+    delete: (id) => ipcRenderer.invoke('tags:delete', id)
   },
   trash: {
     list: () => ipcRenderer.invoke('trash:list'),

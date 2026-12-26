@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { formatShortcut } from '../lib/shortcut'
 
 export type MenuEntry =
@@ -25,6 +25,15 @@ export default function ContextMenu({
   useEffect(() => {
     close.current = onClose
   }, [onClose])
+
+  // Opened near the bottom of the window, it would be cut off
+  const top = position?.y
+  useLayoutEffect(() => {
+    const menu = ref.current
+    if (menu && top !== undefined) {
+      menu.style.top = `${Math.max(0, Math.min(top, window.innerHeight - menu.offsetHeight - 8))}px`
+    }
+  }, [top])
 
   useEffect(() => {
     const items = (): HTMLButtonElement[] =>
@@ -61,7 +70,7 @@ export default function ContextMenu({
       ref={ref}
       role="menu"
       aria-label={label}
-      style={position && { left: position.x, top: position.y }}
+      style={position && { left: position.x }}
       className={`${position ? 'fixed' : 'absolute top-full right-0 mt-2'} z-30 w-menu rounded-xl border
         border-border bg-surface py-1 shadow-lg`}
     >
