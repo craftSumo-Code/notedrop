@@ -421,6 +421,10 @@ function App(): React.JSX.Element {
     if (selected === 'favorites') {
       note = await window.api.notes.favorite(note.id, true)
     }
+    const status = statusFromKey(selected)
+    if (status) {
+      note = await window.api.notes.status(note.id, status)
+    }
     setNotes((list) => [note, ...list])
     setSelected(view)
     setSelectedId(note.id)
