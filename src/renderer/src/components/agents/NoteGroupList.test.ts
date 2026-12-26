@@ -5,8 +5,8 @@ import type { AgentRequest, Note, Notebook } from '../../../../shared/types'
 import NoteGroupList from './NoteGroupList'
 
 const notebooks: Notebook[] = [
-  { id: 'work', name: 'Trabajo', parentId: null, icon: null },
-  { id: 'clients', name: 'Clientes', parentId: 'work', icon: null }
+  { id: 'work', name: 'Trabajo', parentId: null, icon: null, inbox: false },
+  { id: 'clients', name: 'Clientes', parentId: 'work', icon: null, inbox: false }
 ]
 
 function note(title: string): Note {

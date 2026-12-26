@@ -10,10 +10,18 @@ import type {
 import { findTemplate } from '../../shared/notebookTemplates'
 import { ensureTag } from './tags'
 
-type NotebookRow = { id: string; name: string; parent_id: string | null; icon: string | null }
+type NotebookRow = {
+  id: string
+  name: string
+  parent_id: string | null
+  icon: string | null
+  inbox: number
+}
+
+const INBOX_NAME = 'Inbox'
 
 const listSql = `
-  SELECT id, name, parent_id, icon FROM notebooks ORDER BY created_at, rowid
+  SELECT id, name, parent_id, icon, inbox FROM notebooks ORDER BY inbox DESC, created_at, rowid
 `
 
 const siblingByNameSql = `
@@ -25,11 +33,19 @@ const byIdSql = `
 `
 
 const rowByIdSql = `
-  SELECT id, name, parent_id, icon FROM notebooks WHERE id = ?
+  SELECT id, name, parent_id, icon, inbox FROM notebooks WHERE id = ?
 `
 
 const parentOfSql = `
   SELECT parent_id FROM notebooks WHERE id = ?
+`
+
+const inboxSql = `
+  SELECT id FROM notebooks WHERE inbox = 1
+`
+
+const markInboxSql = `
+  UPDATE notebooks SET inbox = 1 WHERE id = ?
 `
 
 const moveSql = `
@@ -41,7 +57,7 @@ const renameSql = `
 `
 
 const childrenSql = `
-  SELECT id, name, parent_id, icon FROM notebooks WHERE parent_id = ? ORDER BY created_at, rowid
+  SELECT id, name, parent_id, icon, inbox FROM notebooks WHERE parent_id = ? ORDER BY created_at, rowid
 `
 
 const liftSql = `
@@ -70,7 +86,13 @@ function toIcon(value: string | null): NotebookIcon | null {
 }
 
 function toNotebook(row: NotebookRow): Notebook {
-  return { id: row.id, name: row.name, parentId: row.parent_id, icon: toIcon(row.icon) }
+  return {
+    id: row.id,
+    name: row.name,
+    parentId: row.parent_id,
+    icon: toIcon(row.icon),
+    inbox: row.inbox === 1
+  }
 }
 
 export function listNotebooks(db: Database.Database): Notebook[] {
@@ -102,7 +124,21 @@ export function createNotebook(
   const id = randomUUID()
   db.prepare(insertSql).run(id, clean, parent, icon, now, now)
 
-  return { id, name: clean, parentId: parent, icon }
+  return { id, name: clean, parentId: parent, icon, inbox: false }
+}
+
+/** Marks the Inbox if there is none yet: a root notebook already called that, or a new one. */
+export function ensureInbox(db: Database.Database, now = Date.now()): void {
+  db.transaction(() => {
+    if (db.prepare(inboxSql).get()) {
+      return
+    }
+
+    const existing = db.prepare(siblingByNameSql).get(INBOX_NAME, null, null) as
+      { id: string } | undefined
+    const { id } = existing ?? createNotebook(db, INBOX_NAME, now)
+    db.prepare(markInboxSql).run(id)
+  })()
 }
 
 /** Creates the notebook, its child notebooks and the template's tags (reusing existing ones). */
@@ -137,6 +173,9 @@ export function moveNotebook(
   const row = db.prepare(rowByIdSql).get(id) as NotebookRow | undefined
   if (!row) {
     throw new Error('Notebook no encontrado')
+  }
+  if (row.inbox === 1) {
+    throw new Error('No se puede mover el Inbox')
   }
 
   if (parentId !== null) {
@@ -215,11 +254,12 @@ export function deleteNotebook(
       throw new Error('Notebook no encontrado')
     }
 
-    const notebooks = listNotebooks(db)
-    if (notebooks.length === 1) {
-      throw new Error('No se puede borrar el único notebook')
+    // New notes always need a notebook
+    if (row.inbox === 1) {
+      throw new Error('No se puede borrar el Inbox')
     }
 
+    const notebooks = listNotebooks(db)
     let target: string | null = null
     if (db.prepare(hasNotesSql).get(id)) {
       target = row.parent_id ?? notesTo ?? null

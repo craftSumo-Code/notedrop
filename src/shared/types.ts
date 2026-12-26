@@ -70,6 +70,8 @@ export type Notebook = {
   name: string
   parentId: string | null
   icon: NotebookIcon | null
+  /** The one that takes the notes created without a notebook. It can be renamed: don't use its name. */
+  inbox: boolean
 }
 
 export type TemplateResult = { notebooks: Notebook[]; tags: Tag[] }

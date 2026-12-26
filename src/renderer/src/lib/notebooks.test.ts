@@ -11,10 +11,10 @@ import {
 } from './notebooks'
 
 const notebooks: Notebook[] = [
-  { id: 'A', name: 'A', parentId: null, icon: null },
-  { id: 'B', name: 'B', parentId: 'A', icon: null },
-  { id: 'C', name: 'C', parentId: 'B', icon: null },
-  { id: 'D', name: 'D', parentId: null, icon: null }
+  { id: 'A', name: 'A', parentId: null, icon: null, inbox: false },
+  { id: 'B', name: 'B', parentId: 'A', icon: null, inbox: false },
+  { id: 'C', name: 'C', parentId: 'B', icon: null, inbox: false },
+  { id: 'D', name: 'D', parentId: null, icon: null, inbox: false }
 ]
 
 describe('childrenOf', () => {
@@ -97,12 +97,12 @@ describe('flattenTree', () => {
 
 describe('searchTree', () => {
   const tree: Notebook[] = [
-    { id: 'trabajo', name: 'Trabajo', parentId: null, icon: null },
-    { id: 'clientes', name: 'Clientes', parentId: 'trabajo', icon: null },
-    { id: 'diseno', name: 'Diseño', parentId: 'clientes', icon: null },
-    { id: 'archivo', name: 'Archivo', parentId: 'trabajo', icon: null },
-    { id: 'casa', name: 'Casa', parentId: null, icon: null },
-    { id: 'planos', name: 'Diseños de planos', parentId: 'casa', icon: null }
+    { id: 'trabajo', name: 'Trabajo', parentId: null, icon: null, inbox: false },
+    { id: 'clientes', name: 'Clientes', parentId: 'trabajo', icon: null, inbox: false },
+    { id: 'diseno', name: 'Diseño', parentId: 'clientes', icon: null, inbox: false },
+    { id: 'archivo', name: 'Archivo', parentId: 'trabajo', icon: null, inbox: false },
+    { id: 'casa', name: 'Casa', parentId: null, icon: null, inbox: false },
+    { id: 'planos', name: 'Diseños de planos', parentId: 'casa', icon: null, inbox: false }
   ]
   const ids = (query: string, rootId: string | null = null): string[] =>
     searchTree(tree, query, rootId).map((nb) => nb.id)

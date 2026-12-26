@@ -4,6 +4,7 @@ CREATE TABLE IF NOT EXISTS notebooks (
   name TEXT NOT NULL,
   parent_id TEXT REFERENCES notebooks(id),
   icon TEXT,
+  inbox INTEGER NOT NULL DEFAULT 0 CHECK (inbox IN (0, 1)),
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );

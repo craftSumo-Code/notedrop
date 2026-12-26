@@ -1,6 +1,7 @@
 import { mkdirSync } from 'fs'
 import { dirname } from 'path'
 import Database from 'better-sqlite3'
+import { ensureInbox } from './notebooks'
 import { schema } from './schema'
 import { seedAgentsOnce, seedIfEmpty } from './seed'
 
@@ -60,6 +61,13 @@ function migrate(db: Database.Database): void {
     db.exec('ALTER TABLE notebooks ADD COLUMN icon TEXT')
   }
 
+  if (!columnsOf(db, 'notebooks').includes('inbox')) {
+    db.exec(`
+      ALTER TABLE notebooks ADD COLUMN inbox INTEGER NOT NULL DEFAULT 0 CHECK (inbox IN (0, 1))
+    `)
+  }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS notebooks_inbox ON notebooks (inbox) WHERE inbox = 1')
+
   // Roots have parent_id NULL, and NULLs never collide in a UNIQUE index: COALESCE fixes that
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS notebooks_parent_name
@@ -89,5 +97,7 @@ export function openDatabase(path: string, now = Date.now()): Database.Database 
   })()
   migrate(db)
   seedIfEmpty(db, now)
+  // After the samples, which are only added while there are no notebooks
+  ensureInbox(db, now)
   return db
 }

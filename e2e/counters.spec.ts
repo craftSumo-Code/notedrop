@@ -79,7 +79,8 @@ test('los contadores salen de la base y cambian al crear y borrar', async () => 
     await ui.newNote.click()
     await expect(ui.items).toHaveCount(5)
     await expect(ui.count('Todas las notas')).toHaveText('5')
-    await expect(ui.count('Trabajo')).toHaveText('2')
+    await expect(ui.count('Inbox')).toHaveText('1')
+    await expect(ui.count('Trabajo')).toHaveText('1')
     await expect(ui.count('Recetas')).toHaveText('0')
 
     await ui.star.click()
@@ -100,7 +101,7 @@ test('los contadores salen de la base y cambian al crear y borrar', async () => 
     await ui.moveToTrash.click()
     await expect(ui.items).toHaveCount(4)
     await expect(ui.count('Todas las notas')).toHaveText('4')
-    await expect(ui.count('Trabajo')).toHaveText('1')
+    await expect(ui.count('Inbox')).toHaveText('0')
     await expect(ui.count('Favoritas')).toHaveText('0')
     await expect(ui.count('todo')).toHaveText('0')
     await expect(ui.count('Papelera')).toHaveText('1')
