@@ -2,6 +2,9 @@ import { ITEM } from './lists'
 
 export type TaskCount = { done: number; total: number }
 
+/** Lines count from 0. A task ends past its first line when its text goes on below. */
+export type Task = { done: boolean; firstLine: number; lastLine: number }
+
 /** indent is null for a block quote, and the content column for a list item. */
 type Container = { indent: number | null }
 
@@ -47,22 +50,27 @@ function startsBlock(line: string): boolean {
 }
 
 /**
- * Counts GFM task list items ("- [ ] x", "1. [x] y"), skipping code blocks.
+ * Finds the GFM task list items ("- [ ] x", "1. [x] y"), skipping code blocks.
  * A marker with no text after it is not a task.
  */
-export function countTasks(body: string): TaskCount {
-  const count = { done: 0, total: 0 }
+export function findTasks(body: string): Task[] {
+  const tasks: Task[] = []
+  // The task whose text is the open paragraph
+  let current: Task | null = null
   let containers: Container[] = []
   let fence: { marker: string; depth: number } | null = null
   let paragraph = false
 
-  for (const line of body.split(/\r\n?|\n/)) {
+  for (const [number, line] of body.split(/\r\n?|\n/).entries()) {
     const matched = matchContainers(expandTabs(line), containers)
     let rest = matched.rest
 
     if (matched.depth < containers.length) {
       // Lazy continuation: the paragraph goes on without its containers' prefix
-      if (paragraph && rest.trim() !== '' && !startsBlock(rest)) continue
+      if (paragraph && rest.trim() !== '' && !startsBlock(rest)) {
+        if (current) current.lastLine = number
+        continue
+      }
       containers = containers.slice(0, matched.depth)
       paragraph = false
       if (fence && fence.depth > matched.depth) fence = null
@@ -74,12 +82,15 @@ export function countTasks(body: string): TaskCount {
       continue
     }
 
+    if (!paragraph) current = null
+
     while (indentOf(rest) < 4 && !THEMATIC_BREAK.test(rest)) {
       const quote = QUOTE.exec(rest)
       if (quote) {
         containers.push({ indent: null })
         rest = rest.slice(quote[0].length)
         paragraph = false
+        current = null
         continue
       }
 
@@ -96,11 +107,12 @@ export function countTasks(body: string): TaskCount {
       containers.push({ indent: column })
       rest = rest.slice(column)
       paragraph = false
+      current = null
 
       const task = TASK.exec(rest)
       if (task) {
-        count.total++
-        if (task[1] !== ' ') count.done++
+        current = { done: task[1] !== ' ', firstLine: number, lastLine: number }
+        tasks.push(current)
       }
     }
 
@@ -113,7 +125,13 @@ export function countTasks(body: string): TaskCount {
     } else if (indentOf(rest) < 4) {
       paragraph = true
     }
+    if (paragraph && current) current.lastLine = number
   }
 
-  return count
+  return tasks
+}
+
+export function countTasks(body: string): TaskCount {
+  const tasks = findTasks(body)
+  return { done: tasks.filter((task) => task.done).length, total: tasks.length }
 }
