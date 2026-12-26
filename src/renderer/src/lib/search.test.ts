@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Note } from '../../../shared/types'
-import { searchNotes } from './search'
+import { searchByName, searchNotes } from './search'
 
 function note(title: string, body: string): Note {
   return {
@@ -58,5 +58,28 @@ describe('searchNotes', () => {
       'Ideas para la búsqueda',
       'Checklist de deploy'
     ])
+  })
+})
+
+describe('searchByName', () => {
+  const items = [{ name: 'Diseño' }, { name: 'Trabajo' }, { name: 'Ideas de diseno' }]
+  const names = (query: string): string[] => searchByName(items, query).map((item) => item.name)
+
+  it('con el texto vacío o solo espacios devuelve todo', () => {
+    expect(names('')).toEqual(['Diseño', 'Trabajo', 'Ideas de diseno'])
+    expect(names('   ')).toEqual(['Diseño', 'Trabajo', 'Ideas de diseno'])
+  })
+
+  it('no distingue mayúsculas ni acentos, en los dos sentidos', () => {
+    expect(names('diseno')).toEqual(['Diseño', 'Ideas de diseno'])
+    expect(names('DISEÑO')).toEqual(['Diseño', 'Ideas de diseno'])
+  })
+
+  it('coincide en parte del nombre e ignora los espacios de los extremos', () => {
+    expect(names('  baj  ')).toEqual(['Trabajo'])
+  })
+
+  it('sin coincidencias devuelve una lista vacía', () => {
+    expect(names('zzz')).toEqual([])
   })
 })

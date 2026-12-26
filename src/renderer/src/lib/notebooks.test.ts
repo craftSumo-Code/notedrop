@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { Notebook } from '../../../shared/types'
-import { childrenOf, flattenTree, subtreeIds, withSubtreeCounts } from './notebooks'
+import {
+  childrenOf,
+  flattenTree,
+  pathTo,
+  searchTree,
+  subtreeIds,
+  withSubtreeCounts
+} from './notebooks'
 
 const notebooks: Notebook[] = [
   { id: 'A', name: 'A', parentId: null, icon: null },
@@ -17,6 +24,31 @@ describe('childrenOf', () => {
   it('con padre devuelve solo sus hijos directos', () => {
     expect(childrenOf(notebooks, 'A').map((nb) => nb.id)).toEqual(['B'])
     expect(childrenOf(notebooks, 'C')).toEqual([])
+  })
+})
+
+describe('pathTo', () => {
+  const names = (list: Notebook[], id: string | null): string[] =>
+    pathTo(list, id).map((nb) => nb.name)
+
+  it('va de la raíz hasta el notebook pedido', () => {
+    expect(names(notebooks, 'C')).toEqual(['A', 'B', 'C'])
+  })
+
+  it('un notebook de la raíz es su propia ruta', () => {
+    expect(names(notebooks, 'D')).toEqual(['D'])
+  })
+
+  it('sin notebook o con un id desconocido no hay ruta', () => {
+    expect(pathTo(notebooks, null)).toEqual([])
+    expect(pathTo(notebooks, 'Z')).toEqual([])
+  })
+
+  it('al mover un notebook cambia su ruta y la de sus subnotebooks', () => {
+    const moved = notebooks.map((nb) => (nb.id === 'B' ? { ...nb, parentId: 'D' } : nb))
+
+    expect(names(moved, 'B')).toEqual(['D', 'B'])
+    expect(names(moved, 'C')).toEqual(['D', 'B', 'C'])
   })
 })
 
@@ -59,5 +91,37 @@ describe('flattenTree', () => {
 
   it('saltea los excluidos y todo lo que cuelga de ellos', () => {
     expect(flattenTree(notebooks, new Set(['B'])).map((e) => e.notebook.id)).toEqual(['A', 'D'])
+  })
+})
+
+describe('searchTree', () => {
+  const tree: Notebook[] = [
+    { id: 'trabajo', name: 'Trabajo', parentId: null, icon: null },
+    { id: 'clientes', name: 'Clientes', parentId: 'trabajo', icon: null },
+    { id: 'diseno', name: 'Diseño', parentId: 'clientes', icon: null },
+    { id: 'archivo', name: 'Archivo', parentId: 'trabajo', icon: null },
+    { id: 'casa', name: 'Casa', parentId: null, icon: null },
+    { id: 'planos', name: 'Diseños de planos', parentId: 'casa', icon: null }
+  ]
+  const ids = (query: string, rootId: string | null = null): string[] =>
+    searchTree(tree, query, rootId).map((nb) => nb.id)
+
+  it('incluye cada coincidencia con toda su cadena de padres y nada más', () => {
+    expect(ids('diseno')).toEqual(['trabajo', 'clientes', 'diseno', 'casa', 'planos'])
+  })
+
+  it('un notebook que coincide no arrastra a sus hijos', () => {
+    expect(ids('trabajo')).toEqual(['trabajo'])
+    expect(ids('clientes')).toEqual(['trabajo', 'clientes'])
+  })
+
+  it('desde un notebook busca solo en sus descendientes', () => {
+    expect(ids('diseno', 'trabajo')).toEqual(['clientes', 'diseno'])
+    expect(ids('trabajo', 'trabajo')).toEqual([])
+    expect(ids('casa', 'trabajo')).toEqual([])
+  })
+
+  it('sin coincidencias devuelve una lista vacía', () => {
+    expect(ids('zzz')).toEqual([])
   })
 })

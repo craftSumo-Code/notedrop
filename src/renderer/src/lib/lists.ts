@@ -1,7 +1,7 @@
 export type ListEdit = { text: string; caret: number }
 
 // indent, number + delimiter, bullet, separator
-const ITEM = /^([ \t]*)(?:(\d+)([.)])|([-*+]))([ \t]+)/
+export const ITEM = /^([ \t]*)(?:(\d+)([.)])|([-*+]))([ \t]+)/
 
 function renumber(lines: string[], indent: string, from: number): string[] {
   let next = from

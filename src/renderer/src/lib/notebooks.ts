@@ -1,7 +1,41 @@
 import type { Notebook } from '../../../shared/types'
+import { searchByName } from './search'
 
 export function childrenOf(notebooks: Notebook[], parentId: string | null): Notebook[] {
   return notebooks.filter((nb) => nb.parentId === parentId)
+}
+
+/** From the root down to the notebook `id`; empty if it doesn't exist. */
+export function pathTo(notebooks: Notebook[], id: string | null): Notebook[] {
+  const path: Notebook[] = []
+  let current = notebooks.find((nb) => nb.id === id)
+  while (current) {
+    path.unshift(current)
+    const parentId = current.parentId
+    current = notebooks.find((nb) => nb.id === parentId)
+  }
+  return path
+}
+
+/**
+ * The descendants of `rootId` (every notebook if null) whose name matches, along with the parents
+ * that lead to them from there.
+ */
+export function searchTree(
+  notebooks: Notebook[],
+  query: string,
+  rootId: string | null
+): Notebook[] {
+  const found = new Set<string>()
+  for (const match of searchByName(notebooks, query)) {
+    const path = pathTo(notebooks, match.id)
+    const rootIndex = path.findIndex((nb) => nb.id === rootId)
+    if (rootId !== null && rootIndex < 0) continue
+    for (const nb of path.slice(rootIndex + 1)) {
+      found.add(nb.id)
+    }
+  }
+  return notebooks.filter((nb) => found.has(nb.id))
 }
 
 export function subtreeIds(notebooks: Notebook[], id: string): Set<string> {
