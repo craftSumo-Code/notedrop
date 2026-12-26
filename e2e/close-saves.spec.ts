@@ -5,7 +5,12 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import electronPath from 'electron'
+import { TEXT_START, editorText } from './editor-text'
+import type { Api } from '../src/shared/types'
 import { appEnv } from './env'
+
+// The window of the app, as the code run with page.evaluate sees it
+declare const window: { api: Api }
 
 const TEXT = 'Lo último que escribí'
 
@@ -24,6 +29,12 @@ const execScript = `
 const readScript = `
   const db = new (require('better-sqlite3'))(process.argv[1], { readonly: true })
   console.log(JSON.stringify(db.prepare('SELECT body FROM notes').all().map((n) => n.body)))
+  db.close()
+`
+
+const readRequestsScript = `
+  const db = new (require('better-sqlite3'))(process.argv[1], { readonly: true })
+  console.log(JSON.stringify(db.prepare('SELECT line, original FROM requests').all()))
   db.close()
 `
 
@@ -99,6 +110,32 @@ test('cerrar la ventana justo después de escribir guarda el texto', async () =>
   })
 })
 
+test('cerrar justo después de escribir arriba de un borrador guarda dónde quedó', async () => {
+  await withApp(async (app, page, dbPath) => {
+    await page.evaluate(async () => {
+      const [note] = await window.api.notes.list()
+      await window.api.notes.update(note.id, { title: note.title, body: 'Párrafo' })
+      await window.api.requests.create(note.id, 1, 'Párrafo', 'Resumí esto')
+    })
+    await page.reload()
+    await expect(page.locator('[data-request-row]')).toHaveCount(1)
+
+    await page.getByText('Párrafo', { exact: true }).last().click()
+    await page.keyboard.press(TEXT_START)
+    await page.keyboard.type('Arriba')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    const closed = page.waitForEvent('close')
+    await closeWindow(app)
+    await closed
+
+    expect(savedBodies(dbPath)).toContain('Arriba\n\nPárrafo')
+    expect(JSON.parse(runInDb(readRequestsScript, dbPath))).toEqual([
+      { line: 3, original: 'Párrafo' }
+    ])
+  })
+})
+
 test('salir de la app justo después de escribir guarda el texto', async () => {
   await withApp(async (app, page, dbPath) => {
     await write(page)
@@ -135,9 +172,8 @@ test('si no se puede guardar al cerrar, pregunta y deja volver a la nota', async
 
     await expect.poll(() => dialogsShown(app)).toBe(1)
     await expect(page.getByRole('alert')).toBeVisible()
-    await expect(page.getByRole('textbox', { name: 'Texto de la nota', exact: true })).toHaveValue(
-      TEXT
-    )
+    const body = page.getByRole('textbox', { name: 'Texto de la nota', exact: true })
+    await expect.poll(() => editorText(body)).toBe(TEXT)
   })
 })
 

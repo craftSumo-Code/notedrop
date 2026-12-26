@@ -36,6 +36,27 @@ const notes = [
   }
 ]
 
+const agents = [
+  {
+    name: 'Resumidor',
+    instructions:
+      'Resumí el párrafo en una sola oración. Usá mis palabras y no agregues datos que no estén en la nota.'
+  },
+  {
+    name: 'Corrector',
+    instructions: 'Corregí la ortografía y la puntuación, sin cambiar lo que dice.'
+  },
+  { name: 'Ideas', instructions: 'Proponé opciones para decidir lo que falta.' },
+  { name: 'Organizador', instructions: 'Pasá el texto a una checklist.' }
+]
+
+// PRAGMA user_version from this value on: the sample agents were already created once
+const AGENTS_SEEDED_VERSION = 1
+
+const insertAgentSql = `
+  INSERT INTO agents (id, name, instructions, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+`
+
 const insertNotebookSql = `
   INSERT INTO notebooks (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)
 `
@@ -52,6 +73,19 @@ const insertNoteSql = `
 function count(db: Database.Database, table: string): number {
   const row = db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }
   return row.n
+}
+
+/** Deleted sample agents stay deleted: the mark, not the table contents, decides. */
+export function seedAgentsOnce(db: Database.Database, now: number): void {
+  if ((db.pragma('user_version', { simple: true }) as number) >= AGENTS_SEEDED_VERSION) {
+    return
+  }
+
+  const insertAgent = db.prepare(insertAgentSql)
+  for (const agent of agents) {
+    insertAgent.run(randomUUID(), agent.name, agent.instructions, now, now)
+  }
+  db.pragma(`user_version = ${AGENTS_SEEDED_VERSION}`)
 }
 
 export function seedIfEmpty(db: Database.Database, now: number): void {

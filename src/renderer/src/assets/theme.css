@@ -6,6 +6,7 @@
   --color-border: #073541;
 
   /* Texto */
+  --color-strong: #dfe6e6;
   --color-fg: #adb8b8;
   --color-muted: #839495;
   --color-faint: #586e74;
@@ -30,13 +31,36 @@
   --color-row-selected: #062f4b;
   --color-row-selected-fg: #5ba9e1;
 
+  /* Agentes (violeta) */
+  --color-agent-300: #a9adf0;
+  --color-agent-400: #7f84dc;
+  --color-agent-500: #5a5fb8;
+  --color-agent-500-fg: #ffffff;
+  --color-agent-700: #3d4389;
+  --color-agent-700-fg: #ffffff;
+  --color-agent-900: #1c2145;
+
+  /* Propuesta lista para revisar */
+  --color-ready: #b9cc3f;
+
+  /* Línea que une los pedidos con su nota */
+  --color-guide: #1d5563;
+
+  /* Botón que detiene */
+  --color-danger-bg: #2d2127;
+  --color-danger-fg: #f29b99;
+
   /* Botón primario */
   --color-btn: #2177b5;
   --color-btn-hover: #186195;
   --color-btn-active: #0c456e;
+  --color-btn-outline: #0c456e;
 
   /* Foco (navegación con teclado) */
   --color-focus: #3d99db;
+
+  /* Fondo detrás de los diálogos */
+  --color-backdrop: color-mix(in oklab, #000 60%, transparent);
 
   /* Font sizes (text-2xs, text-13 are custom; xs..xl override defaults) */
   --text-2xs: 11px;
@@ -83,4 +107,67 @@
   /* Menus */
   --spacing-menu: 246px;
   --spacing-command-menu: 326px;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+/* Claro (Solarized). El texto parte de #586e75, que sobre las superficies da 4,39:1:
+   fg (#51656c) y muted (#556970) están oscurecidos para llegar a 4,5:1 también en las filas. */
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+
+    --color-bg: #fdf6e3;
+    --color-surface: #eee8d5;
+    --color-selected: #ddd6c1;
+    --color-border: #ddd6c1;
+
+    --color-strong: #073642;
+    --color-fg: #51656c;
+    --color-muted: #556970;
+    --color-faint: #657b83;
+
+    --color-accent-300: #1c669b;
+    --color-accent-400: #1e6da5;
+    --color-accent-500: #1e6da5;
+    --color-accent-600: #1c669b;
+    --color-accent-900: #dcebec;
+
+    --color-red: #c02d2a;
+    --color-yellow: #7f6000;
+    --color-green: #5e6b00;
+    --color-cyan: #1d716a;
+    --color-orange: #b14113;
+
+    --color-row-hover: #f5efdc;
+    --color-row-active: #d8e7e9;
+    --color-row-selected: #e2ecea;
+    --color-row-selected-fg: #1c669b;
+
+    --color-agent-300: #464b9f;
+    --color-agent-400: #5a5fb8;
+    --color-agent-500: #5a5fb8;
+    --color-agent-500-fg: #ffffff;
+    --color-agent-700: #c9caee;
+    --color-agent-700-fg: #2a2e6b;
+    --color-agent-900: #dddbee;
+
+    --color-ready: #5e6b00;
+
+    --color-guide: #8faaa9;
+
+    --color-danger-bg: #f6ddd0;
+    --color-danger-fg: #a82724;
+
+    --color-btn: #2177b5;
+    --color-btn-hover: #186195;
+    --color-btn-active: #0c456e;
+    --color-btn-outline: #c2bba5;
+
+    --color-focus: #1e6da5;
+
+    --color-backdrop: color-mix(in oklab, #002b36 40%, transparent);
+  }
 }

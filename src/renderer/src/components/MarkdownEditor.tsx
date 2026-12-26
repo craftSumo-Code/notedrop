@@ -1,96 +1,391 @@
-import { useRef, useState } from 'react'
-import { caretCoordinates } from '../lib/caret'
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react'
+import { createPortal } from 'react-dom'
+import {
+  history,
+  historyKeymap,
+  insertNewline,
+  isolateHistory,
+  redo,
+  standardKeymap
+} from '@codemirror/commands'
+import { Compartment, EditorState } from '@codemirror/state'
+import type { Extension } from '@codemirror/state'
+import { EditorView, keymap } from '@codemirror/view'
+import { textareaKeymap } from '../lib/editorKeys'
+import { externalChange, replaceText, textChange } from '../lib/editorText'
 import { continueList } from '../lib/lists'
 import { applyCommand, filterCommands, slashQuery } from '../lib/slash'
 import type { SlashCommand } from '../lib/slash'
-import { editTextarea, restoreCaret } from '../lib/textareaEdit'
+import type { MarkReport } from '../lib/requestMarks'
+import RequestBox from './agents/RequestBox'
+import RequestRow from './agents/RequestRow'
+import LockedRequestRow from './agents/LockedRequestRow'
+import {
+  blocksHistory,
+  closeBox,
+  configureRequests,
+  draftRows,
+  editRequest,
+  lockedRows,
+  lockedSpans,
+  markReports,
+  openBlock,
+  paragraphRequests,
+  requestsField
+} from './agents/paragraphRequests'
+import type { DraftRow, LockedRow, NoteRequest, OpenBox } from './agents/paragraphRequests'
 
 type Slash = { start: number; query: string; active: number; top: number; left: number }
 
-type Props = {
-  defaultValue: string
-  onChange: (body: string) => void
+export type MarkdownEditorHandle = {
+  /** Swaps in a new text without rebuilding the editor: the caret stays put and it can be undone. */
+  replaceText: (text: string) => void
 }
 
-/** Markdown textarea with a "/" command menu under the caret. */
-export default function MarkdownEditor({ defaultValue, onChange }: Props): React.JSX.Element {
-  const ref = useRef<HTMLTextAreaElement>(null)
-  const [slash, setSlash] = useState<Slash | null>(null)
+export type ParagraphRequests = {
+  /** False for a note in the trash. */
+  enabled: boolean
+  /** Pending requests of the note. */
+  items: NoteRequest[]
+  onCreate: (line: number, original: string, prompt: string) => Promise<void>
+  onUpdate: (id: string, prompt: string) => Promise<void>
+  onRemove: (id: string) => Promise<void>
+}
+
+type Props = {
+  defaultValue: string
+  /** `marks` says where each request ended up after the edit. */
+  onChange: (body: string, marks: MarkReport[]) => void
+  requests: ParagraphRequests
+  ref?: React.Ref<MarkdownEditorHandle>
+}
+
+const theme = EditorView.theme({
+  '&': { flex: '1', minHeight: '0' },
+  '&.cm-focused': { outline: 'none' },
+  '.cm-scroller': {
+    fontFamily: 'inherit',
+    lineHeight: 'inherit',
+    overflow: 'auto',
+    // Room for the "+" of the paragraphs and for their highlight, which sticks out 14px
+    padding: '0 14px 0 52px'
+  },
+  '.cm-content': {
+    minHeight: '100%',
+    padding: '0',
+    caretColor: 'currentColor',
+    // Wraps like a textarea: trailing spaces hang instead of pushing the last word down
+    whiteSpace: 'pre-wrap',
+    wordBreak: 'normal',
+    overflowWrap: 'anywhere'
+  },
+  '.cm-line': { padding: '0' }
+})
+
+const menuAttributes = new Compartment()
+
+function menuState(activeId: string | undefined): Extension {
+  return EditorView.contentAttributes.of({
+    'aria-autocomplete': 'list',
+    ...(activeId && { 'aria-controls': 'slash-menu', 'aria-activedescendant': activeId })
+  })
+}
+
+function edit(view: EditorView, result: { text: string; caret: number }, userEvent: string): void {
+  view.dispatch({
+    changes: textChange(view.state.doc.toString(), result.text),
+    selection: { anchor: result.caret },
+    scrollIntoView: true,
+    userEvent,
+    // Its own undo step, however fast one keeps typing
+    annotations: isolateHistory.of('full')
+  })
+}
+
+function inLocked(state: EditorState, pos: number): boolean {
+  return lockedSpans(state).some((span) => pos >= span.from && pos <= span.to)
+}
+
+/**
+ * Markdown editor with a "/" command menu under the caret, a "+" beside each paragraph and the
+ * requests of the note under theirs. The paragraphs of the sent ones can't be changed.
+ */
+export default function MarkdownEditor({
+  defaultValue,
+  onChange,
+  requests,
+  ref
+}: Props): React.JSX.Element {
+  const hostRef = useRef<HTMLDivElement>(null)
+  const viewRef = useRef<EditorView | null>(null)
+  const onChangeRef = useRef(onChange)
+  const slashRef = useRef<Slash | null>(null)
+  const [initialValue] = useState(defaultValue)
+  const [slash, renderSlash] = useState<Slash | null>(null)
   const commands = slash ? filterCommands(slash.query) : []
-
-  const update = (textarea: HTMLTextAreaElement): void => {
-    const caret = textarea.selectionStart
-    const found = textarea.selectionEnd === caret ? slashQuery(textarea.value, caret) : null
-    if (!found || filterCommands(found.query).length === 0) {
-      setSlash(null)
-      return
-    }
-    const pos = caretCoordinates(textarea, found.start)
-    setSlash((current) => ({
-      ...found,
-      active: current && current.start === found.start ? current.active : 0,
-      top: pos.top + pos.height - textarea.scrollTop + 4,
-      left: pos.left
-    }))
-  }
-
-  const run = (command: SlashCommand): void => {
-    const textarea = ref.current
-    if (!textarea || !slash) return
-    const result = applyCommand(textarea.value, slash.start, textarea.selectionStart, command)
-    textarea.focus()
-    editTextarea(textarea, result)
-    setSlash(null)
-  }
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
-    if (slash && commands.length > 0) {
-      const active = Math.min(slash.active, commands.length - 1)
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault()
-        const delta = e.key === 'ArrowDown' ? 1 : -1
-        setSlash({ ...slash, active: (active + delta + commands.length) % commands.length })
-      } else if (e.key === 'Enter' || e.key === 'Tab') {
-        e.preventDefault()
-        run(commands[active])
-      } else if (e.key === 'Escape') {
-        e.preventDefault()
-        setSlash(null)
-      }
-      return
-    }
-
-    if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return
-    if (e.nativeEvent.isComposing) return
-    const textarea = e.currentTarget
-    if (textarea.selectionStart !== textarea.selectionEnd) return
-    const result = continueList(textarea.value, textarea.selectionStart)
-    if (!result) return
-    e.preventDefault()
-    editTextarea(textarea, result)
-  }
-
   const active = slash ? Math.min(slash.active, commands.length - 1) : -1
+  const activeId = commands[active] ? `slash-${commands[active].id}` : undefined
+  const [box, setBox] = useState<OpenBox | null>(null)
+  const [rows, setRows] = useState<(DraftRow | LockedRow)[]>([])
+  const itemsRef = useRef(requests.items)
+  // Positions are followed by the editor itself: only these changes have to reach it
+  const itemsKey = JSON.stringify(
+    requests.items.map(({ id, prompt, status, startedAt }) => [id, prompt, status, startedAt])
+  )
+  const editing = requests.items.find((item) => item.id === box?.editing)
+
+  // The ref is read by the editor's key handler, which can run before React renders again
+  const setSlash = useCallback((next: Slash | null): void => {
+    slashRef.current = next
+    renderSlash(next)
+  }, [])
+
+  const run = useCallback(
+    (command: SlashCommand): void => {
+      const view = viewRef.current
+      const menu = slashRef.current
+      if (!view || !menu) return
+      const { head } = view.state.selection.main
+      const result = applyCommand(view.state.doc.toString(), menu.start, head, command)
+      edit(view, result, 'input.complete')
+      view.focus()
+      setSlash(null)
+    },
+    [setSlash]
+  )
+
+  const cancelRequest = (): void => {
+    const view = viewRef.current
+    view?.dispatch({ effects: closeBox.of(null) })
+    view?.focus()
+  }
+
+  const saveRequest = async ({ host, editing }: OpenBox, prompt: string): Promise<void> => {
+    const view = viewRef.current
+    const block = view && openBlock(view.state)
+    if (!view || !block) return
+    if (editing === null) {
+      await requests.onCreate(block.line, block.text, prompt)
+    } else {
+      await requests.onUpdate(editing, prompt)
+    }
+    if (viewRef.current !== view) return
+    if (view.state.field(requestsField).open?.host === host) {
+      view.dispatch({ effects: closeBox.of(null) })
+    }
+    // Unless the focus already moved somewhere else while saving
+    if (document.activeElement === document.body || host.contains(document.activeElement)) {
+      view.focus()
+    }
+  }
+
+  const removeRequest = async (id: string): Promise<void> => {
+    try {
+      await requests.onRemove(id)
+    } catch {
+      // The row stays as it was
+      return
+    }
+    viewRef.current?.focus()
+  }
+
+  const measure = (): void => viewRef.current?.requestMeasure()
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      replaceText: (text) => {
+        const view = viewRef.current
+        view?.dispatch(replaceText(view.state, text))
+      }
+    }),
+    []
+  )
+
+  useLayoutEffect(() => {
+    onChangeRef.current = onChange
+    itemsRef.current = requests.items
+  })
+
+  useLayoutEffect(() => {
+    const update = (view: EditorView): void => {
+      const { empty, head } = view.state.selection.main
+      const found =
+        empty && !inLocked(view.state, head) ? slashQuery(view.state.doc.toString(), head) : null
+      const coords =
+        found && filterCommands(found.query).length > 0 ? view.coordsAtPos(found.start) : null
+      if (!found || !coords) {
+        setSlash(null)
+        return
+      }
+      const box = view.dom.getBoundingClientRect()
+      const current = slashRef.current
+      setSlash({
+        ...found,
+        active: current && current.start === found.start ? current.active : 0,
+        top: coords.top - box.top + view.defaultLineHeight + 4,
+        left: coords.left - box.left
+      })
+    }
+
+    const handleKeyDown = (e: KeyboardEvent, view: EditorView): boolean => {
+      const menu = slashRef.current
+      const options = menu ? filterCommands(menu.query) : []
+      if (menu && options.length > 0) {
+        const selected = Math.min(menu.active, options.length - 1)
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          const delta = e.key === 'ArrowDown' ? 1 : -1
+          setSlash({ ...menu, active: (selected + delta + options.length) % options.length })
+        } else if (e.key === 'Enter' || e.key === 'Tab') {
+          run(options[selected])
+        } else if (e.key === 'Escape') {
+          setSlash(null)
+        } else {
+          return false
+        }
+        return true
+      }
+
+      if (e.key !== 'Enter' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return false
+      if (e.isComposing) return false
+      const { empty, head } = view.state.selection.main
+      // A locked list is not continued: Enter can only leave a line after it
+      if (!empty || inLocked(view.state, head)) return false
+      const result = continueList(view.state.doc.toString(), head)
+      if (!result) return false
+      edit(view, result, 'input')
+      return true
+    }
+
+    // Without a selection, copy and cut leave the clipboard alone instead of taking the whole line
+    const ignoreEmptyCopy = (_: ClipboardEvent, view: EditorView): boolean =>
+      view.state.selection.main.empty
+
+    let shownRows = ''
+    const showRows = (state: EditorState): void => {
+      const next = [...draftRows(state), ...lockedRows(state)]
+      const key = JSON.stringify(
+        next.map((row) => [row.id, row.prompt, 'status' in row ? row.status : row.number])
+      )
+      if (key === shownRows) return
+      shownRows = key
+      setRows(next)
+    }
+
+    const view = new EditorView({
+      parent: hostRef.current!,
+      dispatchTransactions: (transactions, view) => {
+        view.update(transactions.filter((tr) => !blocksHistory(tr)))
+      },
+      state: EditorState.create({
+        doc: initialValue,
+        extensions: [
+          history(),
+          EditorView.domEventHandlers({
+            keydown: handleKeyDown,
+            copy: ignoreEmptyCopy,
+            cut: ignoreEmptyCopy,
+            click: (_, view) => update(view),
+            blur: () => setSlash(null)
+          }),
+          keymap.of([
+            { key: 'Enter', run: insertNewline, shift: insertNewline },
+            ...textareaKeymap,
+            ...standardKeymap,
+            ...historyKeymap,
+            { key: 'Mod-Shift-z', run: redo, preventDefault: true }
+          ]),
+          EditorView.lineWrapping,
+          EditorState.tabSize.of(4),
+          EditorView.contentAttributes.of({
+            'aria-label': 'Texto de la nota',
+            spellcheck: 'true',
+            autocorrect: 'on'
+          }),
+          menuAttributes.of(menuState(undefined)),
+          paragraphRequests,
+          EditorView.updateListener.of(({ view, state, startState, docChanged, transactions }) => {
+            const { open } = state.field(requestsField)
+            if (open?.host !== startState.field(requestsField).open?.host) setBox(open)
+            showRows(state)
+            if (!docChanged) return
+            if (transactions.some((tr) => tr.annotation(externalChange))) {
+              setSlash(null)
+              return
+            }
+            onChangeRef.current(view.state.doc.toString(), markReports(state))
+            update(view)
+          }),
+          theme
+        ]
+      })
+    })
+    viewRef.current = view
+
+    return () => {
+      viewRef.current = null
+      view.destroy()
+      setBox(null)
+      setRows([])
+    }
+  }, [initialValue, run, setSlash])
+
+  useLayoutEffect(() => {
+    const config = { enabled: requests.enabled, items: itemsRef.current }
+    viewRef.current?.dispatch({ effects: configureRequests.of(config) })
+  }, [initialValue, requests.enabled, itemsKey])
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: menuAttributes.reconfigure(menuState(activeId)) })
+  }, [activeId])
 
   return (
-    <div className="relative h-full">
-      <textarea
-        ref={ref}
-        defaultValue={defaultValue}
-        aria-label="Texto de la nota"
-        aria-autocomplete="list"
-        aria-controls={slash ? 'slash-menu' : undefined}
-        aria-activedescendant={slash ? `slash-${commands[active]?.id}` : undefined}
-        onChange={(e) => {
-          if ((e.nativeEvent as InputEvent).inputType === 'historyUndo') restoreCaret(e.target)
-          onChange(e.target.value)
-          update(e.target)
-        }}
-        onKeyDown={handleKeyDown}
-        onClick={(e) => update(e.currentTarget)}
-        onBlur={() => setSlash(null)}
-        className="h-full min-h-[60vh] w-full resize-none bg-transparent font-mono text-13 leading-[21px] text-fg outline-none"
+    // It also takes part of the side padding of the column, so the margins cost the text less
+    <div className="relative -mr-1.5 -ml-3 h-full">
+      {/* Size containment keeps a long text from stretching the grid row of the split view */}
+      <div
+        ref={hostRef}
+        className="flex h-full min-h-[60vh] flex-col font-mono text-13 leading-[21px] text-fg [contain:size]"
       />
+      {box &&
+        createPortal(
+          <RequestBox
+            initialPrompt={editing?.prompt}
+            submitLabel={box.editing === null ? 'Agregar' : 'Guardar'}
+            onSubmit={(prompt) => saveRequest(box, prompt)}
+            onCancel={cancelRequest}
+            onRender={measure}
+          />,
+          box.host
+        )}
+      {rows.map((row) =>
+        createPortal(
+          'status' in row ? (
+            <LockedRequestRow
+              status={row.status}
+              agentName={row.agentName}
+              prompt={row.prompt}
+              startedAt={row.startedAt}
+            />
+          ) : (
+            <RequestRow
+              number={row.number}
+              prompt={row.prompt}
+              onEdit={() => viewRef.current && editRequest(viewRef.current, row.id)}
+              onRemove={() => removeRequest(row.id)}
+            />
+          ),
+          row.host,
+          row.id
+        )
+      )}
       {slash && commands.length > 0 && (
         <div
           style={{ top: slash.top, left: slash.left }}

@@ -1,9 +1,12 @@
-import { app, shell, BrowserWindow, clipboard, dialog, ipcMain } from 'electron'
+import { app, shell, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme } from 'electron'
 import { writeFile } from 'fs/promises'
 import { dirname, join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { createRunner } from './agents/runner'
+import { createSimulator, delayFactor } from './agents/simulator'
 import { openDatabase } from './db'
+import { listAgents } from './db/agents'
 import {
   createNote,
   emptyTrash,
@@ -25,7 +28,14 @@ import {
   renameNotebook
 } from './db/notebooks'
 import { createTag, deleteTag, listTags, renameTag, tagNote, untagNote } from './db/tags'
-import type { NoteChanges, NoteStatus } from '../shared/types'
+import {
+  createRequest,
+  listRequests,
+  removeRequest,
+  saveRequests,
+  updateRequest
+} from './db/requests'
+import type { NoteChanges, NoteStatus, RequestChanges, UnsavedRequests } from '../shared/types'
 
 // Tests pass their own database; keep their window state (localStorage) next to it
 if (process.env['NOTEDROP_DB']) {
@@ -35,6 +45,40 @@ if (process.env['NOTEDROP_DB']) {
   app.setPath('userData', join(app.getPath('appData'), 'note-app'))
 }
 
+function stringArg(value: unknown, name: string): string {
+  if (typeof value !== 'string') {
+    throw new Error(`Argumento no válido: ${name}`)
+  }
+  return value
+}
+
+function numberArg(value: unknown, name: string): number {
+  if (typeof value !== 'number') {
+    throw new Error(`Argumento no válido: ${name}`)
+  }
+  return value
+}
+
+function requestChanges(value: unknown): string | RequestChanges {
+  if (typeof value === 'string') {
+    return value
+  }
+  if (typeof value !== 'object' || value === null) {
+    throw new Error('Argumento no válido: pedido')
+  }
+  const { prompt, line, original } = value as Record<string, unknown>
+  return {
+    prompt: prompt === undefined ? undefined : stringArg(prompt, 'pedido'),
+    line: line === undefined ? undefined : numberArg(line, 'línea'),
+    original: original === undefined ? undefined : stringArg(original, 'párrafo')
+  }
+}
+
+// Same as --color-bg in each theme: the window paints it before the page does
+function windowBackground(): string {
+  return nativeTheme.shouldUseDarkColors ? '#00141a' : '#fdf6e3'
+}
+
 function createWindow(): void {
   // Create the browser window.
   const mainWindow = new BrowserWindow({
@@ -42,6 +86,7 @@ function createWindow(): void {
     minWidth: 1000,
     height: 800,
     show: false,
+    backgroundColor: windowBackground(),
     autoHideMenuBar: true,
     ...(process.platform === 'darwin'
       ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 12 } }
@@ -103,6 +148,12 @@ app.whenReady().then(() => {
 
   const dbPath = process.env['NOTEDROP_DB'] || join(app.getPath('userData'), 'notedrop.db')
   const db = openDatabase(dbPath)
+  const simulator = createSimulator(delayFactor(process.env['NOTEDROP_AGENT_DELAY_FACTOR']))
+  const runner = createRunner(db, simulator, (requests) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.webContents.send('requests:changed', requests)
+    }
+  })
   ipcMain.handle('notes:list', () => listNotes(db))
   ipcMain.handle('clipboard:writeText', (_event, text: string) => clipboard.writeText(text))
   ipcMain.handle('notes:exportMarkdown', async (event, title: string, body: string) => {
@@ -127,14 +178,19 @@ app.whenReady().then(() => {
   ipcMain.handle('notes:update', (_event, id: string, changes: NoteChanges) =>
     updateNote(db, id, changes)
   )
-  ipcMain.on('notes:updateSync', (event, id: string, changes: NoteChanges) => {
-    try {
-      updateNote(db, id, changes)
-      event.returnValue = true
-    } catch {
-      event.returnValue = false
+  ipcMain.on(
+    'notes:updateSync',
+    (event, id: string, changes: NoteChanges, requests: UnsavedRequests) => {
+      try {
+        updateNote(db, id, changes)
+        event.returnValue = true
+      } catch {
+        event.returnValue = false
+        return
+      }
+      saveRequests(db, requests)
     }
-  })
+  )
   ipcMain.handle('notes:move', (_event, id: string, notebookId: string) =>
     moveNote(db, id, notebookId)
   )
@@ -172,7 +228,35 @@ app.whenReady().then(() => {
   ipcMain.handle('notes:restore', (_event, id: string) => restoreNote(db, id))
   ipcMain.handle('trash:list', () => listTrash(db))
   ipcMain.handle('trash:empty', () => emptyTrash(db))
-  app.on('will-quit', () => db.close())
+  ipcMain.handle('agents:list', () => listAgents(db))
+  ipcMain.handle('requests:list', () => listRequests(db))
+  ipcMain.handle(
+    'requests:create',
+    (_event, noteId: unknown, line: unknown, original: unknown, prompt: unknown) =>
+      createRequest(
+        db,
+        stringArg(noteId, 'nota'),
+        numberArg(line, 'línea'),
+        stringArg(original, 'párrafo'),
+        stringArg(prompt, 'pedido')
+      )
+  )
+  ipcMain.handle('requests:update', (_event, id: unknown, changes: unknown) =>
+    updateRequest(db, stringArg(id, 'id'), requestChanges(changes))
+  )
+  ipcMain.handle('requests:remove', (_event, id: unknown) => removeRequest(db, stringArg(id, 'id')))
+  ipcMain.handle('requests:sendAll', () => runner.sendAll())
+  ipcMain.handle('requests:stopAll', () => runner.stopAll())
+  app.on('will-quit', () => {
+    runner.cancelAll()
+    db.close()
+  })
+
+  nativeTheme.on('updated', () => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.setBackgroundColor(windowBackground())
+    }
+  })
 
   createWindow()
 

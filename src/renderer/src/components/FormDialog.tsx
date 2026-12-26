@@ -60,7 +60,7 @@ export default function FormDialog({
         if (e.target === e.currentTarget) onClose()
       }}
       className="m-auto w-full max-w-md rounded-xl border border-border bg-surface p-0 text-fg shadow-2xl
-        backdrop:bg-black/60"
+        backdrop:bg-backdrop"
     >
       <form onSubmit={handleSubmit}>
         <h2

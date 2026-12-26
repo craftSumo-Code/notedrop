@@ -1,5 +1,37 @@
 export type Tag = { id: string; name: string }
 
+export type Agent = {
+  id: string
+  name: string
+  instructions: string
+  createdAt: number
+  updatedAt: number
+}
+
+export type RequestStatus = 'draft' | 'working' | 'review' | 'accepted' | 'discarded'
+
+export type AgentRequest = {
+  id: string
+  noteId: string
+  agentId: string | null
+  agentName: string
+  prompt: string
+  line: number
+  original: string
+  result: string | null
+  status: RequestStatus
+  startedAt: number | null
+  durationMs: number | null
+  finishedAt: number | null
+  createdAt: number
+  updatedAt: number
+}
+
+/** Where the paragraph of a request is now: its first line and its text. */
+export type RequestPlace = { line: number; original: string }
+
+export type RequestChanges = { prompt?: string } & Partial<RequestPlace>
+
 export const noteStatuses = ['none', 'active', 'onHold', 'completed', 'dropped'] as const
 export type NoteStatus = (typeof noteStatuses)[number]
 
@@ -45,13 +77,16 @@ export type TemplateResult = { notebooks: Notebook[]; tags: Tag[] }
 /** Every notebook left, and the one that received the notes (null if there were none). */
 export type DeleteNotebookResult = { notebooks: Notebook[]; notesTo: Notebook | null }
 
+/** Requests of a note that changed with its text: where they are now, and the ones to delete. */
+export type UnsavedRequests = { moves: [id: string, place: RequestChanges][]; removals: string[] }
+
 export type Api = {
   notes: {
     list: () => Promise<Note[]>
     create: (notebookId?: string) => Promise<Note>
     update: (id: string, changes: NoteChanges) => Promise<Note>
     /** Blocks until saved; only for when the page is closing. Returns whether it was saved. */
-    updateSync: (id: string, changes: NoteChanges) => boolean
+    updateSync: (id: string, changes: NoteChanges, requests: UnsavedRequests) => boolean
     move: (id: string, notebookId: string) => Promise<Note>
     tag: (id: string, tagId: string) => Promise<Note>
     untag: (id: string, tagId: string) => Promise<Note>
@@ -85,5 +120,26 @@ export type Api = {
   trash: {
     list: () => Promise<Note[]>
     empty: () => Promise<number>
+  }
+  agents: {
+    list: () => Promise<Agent[]>
+  }
+  requests: {
+    list: () => Promise<AgentRequest[]>
+    create: (
+      noteId: string,
+      line: number,
+      original: string,
+      prompt: string
+    ) => Promise<AgentRequest>
+    /** A string changes what was asked, which picks the agent again. */
+    update: (id: string, changes: string | RequestChanges) => Promise<AgentRequest>
+    remove: (id: string) => Promise<void>
+    /** Sends every draft to its agent and returns them, now working. */
+    sendAll: () => Promise<AgentRequest[]>
+    /** Returns the ones that were working, now drafts again. */
+    stopAll: () => Promise<AgentRequest[]>
+    /** Listens to the requests that change on their own; returns how to stop listening. */
+    onChanged: (listener: (requests: AgentRequest[]) => void) => () => void
   }
 }

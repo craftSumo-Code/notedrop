@@ -11,6 +11,7 @@ import {
   type Page
 } from '@playwright/test'
 import electronPath from 'electron'
+import { editorText } from './editor-text'
 import { appEnv } from './env'
 
 const TITLE = 'Nota de prueba e2e'
@@ -79,7 +80,7 @@ test('crea una nota, la escribe y sigue igual al reabrir la app', async () => {
     await expect(after.firstNote).toContainText(TITLE)
     await expect(after.firstNote).toHaveAttribute('data-selected', 'true')
     await expect(after.title).toHaveValue(TITLE)
-    await expect(after.body).toHaveValue(BODY)
+    await expect.poll(() => editorText(after.body)).toBe(BODY)
     await expect(page.getByText('Editado ahora')).toBeVisible()
   } finally {
     await app?.close()

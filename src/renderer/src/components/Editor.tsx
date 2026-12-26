@@ -1,10 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
   ArrowCounterClockwiseIcon,
-  ArrowLeftIcon,
-  ArrowRightIcon,
-  ArrowsInSimpleIcon,
-  ArrowsOutSimpleIcon,
   BookIcon,
   ClockIcon,
   NotePencilIcon,
@@ -18,26 +14,37 @@ import {
 } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
 import { noteStatuses } from '../../../shared/types'
-import type { Note, NoteChanges, NoteStatus, Notebook, Tag } from '../../../shared/types'
+import type {
+  AgentRequest,
+  Note,
+  NoteChanges,
+  NoteStatus,
+  Notebook,
+  Tag
+} from '../../../shared/types'
 import { statusLabels } from '../lib/status'
 import StatusIcon from './StatusIcon'
 import { formatDate } from '../lib/formatDate'
 import Preview from './Preview'
 import Tooltip from './Tooltip'
 import MarkdownEditor from './MarkdownEditor'
+import DraftsBar from './agents/DraftsBar'
+import WorkingBar from './agents/WorkingBar'
+import { countWorking, draftSummary } from '../lib/agentViews'
+import type { MarkReport } from '../lib/requestMarks'
 import ContextMenu from './ContextMenu'
 import type { MenuEntry } from './ContextMenu'
+import { ExpandButton, NavButtons } from './ToolbarButtons'
+import type { NavProps } from './ToolbarButtons'
+import { iconBtn } from '../lib/iconButton'
 
-type View = 'editor' | 'preview' | 'split'
+export type ViewMode = 'editor' | 'preview' | 'split'
 
-const views: { id: View; label: string; icon: Icon }[] = [
+const views: { id: ViewMode; label: string; icon: Icon }[] = [
   { id: 'editor', label: 'Editor', icon: PencilSimpleIcon },
   { id: 'split', label: 'Dividido', icon: ColumnsIcon },
   { id: 'preview', label: 'Vista previa', icon: EyeIcon }
 ]
-
-const iconBtn =
-  'flex size-8 items-center justify-center rounded-md text-muted hover:bg-row-hover hover:text-fg active:bg-row-active focus-visible:outline-2 focus-visible:outline-focus'
 
 type MenuKind = 'notebook' | 'tag' | 'more' | 'status'
 
@@ -104,11 +111,26 @@ function Menu({ items, selectedId, onPick, onClose }: MenuProps): React.JSX.Elem
   )
 }
 
-type Props = {
+type Props = NavProps & {
   note: Note | undefined
+  view: ViewMode
+  onViewChange: (view: ViewMode) => void
   notebooks: Notebook[]
   tags: Tag[]
-  onChange: (changes: Partial<NoteChanges>) => void
+  requests: AgentRequest[]
+  /** Drafts of each note that is not in the trash. */
+  drafts: ReadonlyMap<string, number>
+  /** Requests being worked on, of every note that is not in the trash. */
+  working: number
+  /** Whether one of them is a summary. */
+  summarizing: boolean
+  onCreateRequest: (noteId: string, line: number, original: string, prompt: string) => Promise<void>
+  onUpdateRequest: (id: string, prompt: string) => Promise<void>
+  onRemoveRequest: (id: string) => Promise<void>
+  onViewDrafts: () => void
+  onSendAll: () => void
+  onStopAll: () => Promise<void>
+  onChange: (changes: Partial<NoteChanges>, marks?: MarkReport[]) => void
   onMove: (notebookId: string) => void
   onAddTag: (tagId: string) => void
   onRemoveTag: (tagId: string) => void
@@ -119,16 +141,24 @@ type Props = {
   onSetStatus: (status: NoteStatus) => void
   expanded: boolean
   onToggleExpand: () => void
-  canBack: boolean
-  canForward: boolean
-  onBack: () => void
-  onForward: () => void
 }
 
 export default function Editor({
   note,
+  view,
+  onViewChange,
   notebooks,
   tags,
+  requests,
+  drafts,
+  working,
+  summarizing,
+  onCreateRequest,
+  onUpdateRequest,
+  onRemoveRequest,
+  onViewDrafts,
+  onSendAll,
+  onStopAll,
   onChange,
   onMove,
   onAddTag,
@@ -145,7 +175,6 @@ export default function Editor({
   onBack,
   onForward
 }: Props): React.JSX.Element {
-  const [view, setView] = useState<View>('editor')
   const [menu, setMenu] = useState<{ noteId: string; kind: MenuKind } | null>(null)
 
   if (!note) {
@@ -183,6 +212,11 @@ export default function Editor({
     }
   ]
   const available = tags.filter((t) => !note.tags.some((nt) => nt.id === t.id))
+  const pendingRequests = requests.filter(
+    (r) => r.noteId === note.id && r.status !== 'accepted' && r.status !== 'discarded'
+  )
+  const withBars = view !== 'preview' && note.deletedAt === null
+  const summary = withBars ? draftSummary(drafts, note.id) : null
 
   return (
     <div className="flex h-full flex-col">
@@ -192,42 +226,13 @@ export default function Editor({
         }`}
       >
         <div className="flex items-center gap-1 justify-self-start">
-          <Tooltip
-            label={expanded ? 'Contraer editor' : 'Expandir editor'}
-            shortcut="Mod+Shift+F"
-            align="start"
-          >
-            <button
-              className={iconBtn}
-              aria-label="Expandir editor"
-              aria-pressed={expanded}
-              onClick={onToggleExpand}
-            >
-              {expanded ? <ArrowsInSimpleIcon size={20} /> : <ArrowsOutSimpleIcon size={20} />}
-            </button>
-          </Tooltip>
-          <Tooltip label="Atrás" shortcut="Mod+[">
-            <button
-              className={`${iconBtn} disabled:pointer-events-none disabled:opacity-40`}
-              id="nav-back"
-              aria-label="Atrás"
-              disabled={!canBack}
-              onClick={onBack}
-            >
-              <ArrowLeftIcon size={20} />
-            </button>
-          </Tooltip>
-          <Tooltip label="Adelante" shortcut="Mod+]">
-            <button
-              className={`${iconBtn} disabled:pointer-events-none disabled:opacity-40`}
-              id="nav-forward"
-              aria-label="Adelante"
-              disabled={!canForward}
-              onClick={onForward}
-            >
-              <ArrowRightIcon size={20} />
-            </button>
-          </Tooltip>
+          <ExpandButton expanded={expanded} onToggle={onToggleExpand} />
+          <NavButtons
+            canBack={canBack}
+            canForward={canForward}
+            onBack={onBack}
+            onForward={onForward}
+          />
         </div>
 
         <div className="flex h-button shrink-0 rounded-lg border border-border">
@@ -235,7 +240,7 @@ export default function Editor({
             <Tooltip key={v.id} label={v.label}>
               <button
                 aria-label={v.label}
-                onClick={() => setView(v.id)}
+                onClick={() => onViewChange(v.id)}
                 data-selected={view === v.id}
                 className="flex w-11 items-center justify-center rounded-md text-muted hover:text-fg
                 data-[selected=true]:bg-row-selected data-[selected=true]:text-row-selected-fg
@@ -405,7 +410,15 @@ export default function Editor({
             <MarkdownEditor
               key={`body-${note.id}`}
               defaultValue={note.body}
-              onChange={(body) => onChange({ body })}
+              onChange={(body, marks) => onChange({ body }, marks)}
+              requests={{
+                enabled: note.deletedAt === null,
+                items: pendingRequests,
+                onCreate: (line, original, prompt) =>
+                  onCreateRequest(note.id, line, original, prompt),
+                onUpdate: onUpdateRequest,
+                onRemove: onRemoveRequest
+              }}
             />
           )}
           {view !== 'editor' && (
@@ -419,6 +432,15 @@ export default function Editor({
           )}
         </div>
       </div>
+      {withBars && working > 0 && (
+        <WorkingBar
+          working={working}
+          summarizing={summarizing}
+          stoppable={countWorking(requests)}
+          onStopAll={onStopAll}
+        />
+      )}
+      {summary && <DraftsBar {...summary} onViewDrafts={onViewDrafts} onSendAll={onSendAll} />}
     </div>
   )
 }

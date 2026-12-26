@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { _electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { editorText } from './editor-text'
 import { appEnv } from './env'
 
 test('Enter en una lista enumerada sigue con el próximo número y sale en un ítem vacío', async () => {
@@ -23,18 +24,18 @@ test('Enter en una lista enumerada sigue con el próximo número y sale en un í
     await page.keyboard.type('/numerada')
     await expect(menu).toBeVisible()
     await page.keyboard.press('Enter')
-    await expect(body).toHaveValue('1. ')
+    await expect.poll(() => editorText(body)).toBe('1. ')
 
     await page.keyboard.type('uno')
     await page.keyboard.press('Enter')
-    await expect(body).toHaveValue('1. uno\n2. ')
+    await expect.poll(() => editorText(body)).toBe('1. uno\n2. ')
 
     await page.keyboard.type('dos')
     await page.keyboard.press('Enter')
-    await expect(body).toHaveValue('1. uno\n2. dos\n3. ')
+    await expect.poll(() => editorText(body)).toBe('1. uno\n2. dos\n3. ')
 
     await page.keyboard.press('Enter')
-    await expect(body).toHaveValue('1. uno\n2. dos\n')
+    await expect.poll(() => editorText(body)).toBe('1. uno\n2. dos\n')
   } finally {
     await app?.close()
     rmSync(dir, { recursive: true, force: true })

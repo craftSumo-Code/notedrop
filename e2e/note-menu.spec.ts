@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { _electron, expect, test, type ElectronApplication } from '@playwright/test'
+import { editorText } from './editor-text'
 import { appEnv } from './env'
 
 test('el menú ⋮ duplica, copia y mueve a la papelera', async () => {
@@ -38,9 +39,9 @@ test('el menú ⋮ duplica, copia y mueve a la papelera', async () => {
 
     await more.click()
     await entry('Copiar como Markdown').click()
-    const body = await page
-      .getByRole('textbox', { name: 'Texto de la nota', exact: true })
-      .inputValue()
+    const body = await editorText(
+      page.getByRole('textbox', { name: 'Texto de la nota', exact: true })
+    )
     const electronApp = app
     await expect
       .poll(() => electronApp.evaluate(({ clipboard }) => clipboard.readText()))

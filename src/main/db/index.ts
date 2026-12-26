@@ -2,7 +2,7 @@ import { mkdirSync } from 'fs'
 import { dirname } from 'path'
 import Database from 'better-sqlite3'
 import { schema } from './schema'
-import { seedIfEmpty } from './seed'
+import { seedAgentsOnce, seedIfEmpty } from './seed'
 
 function columnsOf(db: Database.Database, table: string): string[] {
   const rows = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]
@@ -82,7 +82,11 @@ export function openDatabase(path: string, now = Date.now()): Database.Database 
 
   const db = new Database(path)
   db.pragma('foreign_keys = ON')
-  db.exec(schema)
+  // One transaction: an interrupted open can't leave the agents table without its sample agents
+  db.transaction(() => {
+    db.exec(schema)
+    seedAgentsOnce(db, now)
+  })()
   migrate(db)
   seedIfEmpty(db, now)
   return db

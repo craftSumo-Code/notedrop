@@ -99,6 +99,7 @@ type SectionProps = {
   title: string
   addTitle?: string
   onAdd?: () => void
+  extra?: React.ReactNode
   open?: boolean
   onToggle?: () => void
   searching?: boolean
@@ -109,6 +110,7 @@ function Section({
   title,
   addTitle,
   onAdd,
+  extra,
   open,
   onToggle,
   searching,
@@ -117,6 +119,7 @@ function Section({
   return (
     <div className="flex h-row items-center pr-4 pl-[17px] text-13 text-faint">
       <span className="flex-1">{title}</span>
+      {extra && <span className="mr-1.5 flex">{extra}</span>}
       {onSearch && (
         <button
           type="button"
@@ -355,6 +358,7 @@ type Props = {
   onCreateTag: (name: string) => Promise<boolean>
   onRenameTag: (id: string, name: string) => Promise<boolean>
   onDeleteTag: (id: string) => Promise<boolean>
+  agentsButton: React.ReactNode
 }
 
 type Action = { kind: 'move' | 'rename' | 'delete'; id: string }
@@ -374,7 +378,8 @@ export default function Sidebar({
   onDeleteNotebook,
   onCreateTag,
   onRenameTag,
-  onDeleteTag
+  onDeleteTag,
+  agentsButton
 }: Props): React.JSX.Element {
   const [adding, setAdding] = useState<Adding>(null)
   const [root, setRoot] = useState<string | null>(null)
@@ -520,6 +525,7 @@ export default function Sidebar({
         title="Notebooks"
         addTitle={current ? `Nuevo notebook en ${current.name}` : 'Nuevo notebook'}
         onAdd={() => setAdding({ kind: 'notebook', parentId: current?.id ?? null })}
+        extra={agentsButton}
         open={openState.notebooks || notebookQuery !== null}
         onToggle={() => {
           setNotebookQuery(null)

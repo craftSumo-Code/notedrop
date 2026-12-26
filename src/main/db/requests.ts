@@ -1,0 +1,230 @@
+import { randomUUID } from 'crypto'
+import type Database from 'better-sqlite3'
+import type { AgentRequest, RequestChanges, UnsavedRequests } from '../../shared/types'
+import { chooseAgent } from '../agents/choose'
+import { listAgents } from './agents'
+import { getNote } from './notes'
+
+// Shown when no agent matches the prompt; it isn't a stored agent
+const NO_AGENT_NAME = 'General'
+
+const selectSql = `
+  SELECT id, note_id AS noteId, agent_id AS agentId, agent_name AS agentName, prompt, line,
+    original, result, status, started_at AS startedAt, duration_ms AS durationMs,
+    finished_at AS finishedAt, created_at AS createdAt, updated_at AS updatedAt
+  FROM requests
+`
+
+const listSql = `
+  ${selectSql}
+  ORDER BY created_at, rowid
+`
+
+const getSql = `
+  ${selectSql}
+  WHERE id = ?
+`
+
+const insertSql = `
+  INSERT INTO requests (
+    id, note_id, agent_id, agent_name, prompt, line, original, status, created_at, updated_at
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?)
+`
+
+const updateSql = `
+  UPDATE requests
+  SET prompt = ?, agent_id = ?, agent_name = ?, line = ?, original = ?, updated_at = ?
+  WHERE id = ?
+`
+
+const deleteSql = `
+  DELETE FROM requests WHERE id = ?
+`
+
+const sendableSql = `
+  ${selectSql}
+  WHERE status = 'draft' AND note_id IN (SELECT id FROM notes WHERE deleted_at IS NULL)
+  ORDER BY created_at, rowid
+`
+
+const workingSql = `
+  SELECT id FROM requests WHERE status = 'working' ORDER BY created_at, rowid
+`
+
+const startSql = `
+  UPDATE requests
+  SET status = 'working', started_at = ?, duration_ms = ?, updated_at = ?
+  WHERE id = ?
+`
+
+const finishSql = `
+  UPDATE requests
+  SET status = 'review', result = ?, original = ?, finished_at = ?, updated_at = ?
+  WHERE id = ? AND status = 'working'
+`
+
+const returnSql = `
+  UPDATE requests
+  SET status = 'draft', started_at = NULL, duration_ms = NULL, updated_at = ?
+  WHERE id = ? AND status = 'working'
+`
+
+function cleanPrompt(prompt: string): string {
+  const clean = prompt.trim()
+  if (!clean) {
+    throw new Error('Falta el pedido')
+  }
+
+  return clean
+}
+
+function checkLine(line: number): void {
+  if (!Number.isInteger(line) || line < 1) {
+    throw new Error('Línea no válida')
+  }
+}
+
+function agentFor(db: Database.Database, prompt: string): { id: string | null; name: string } {
+  return chooseAgent(prompt, listAgents(db)) ?? { id: null, name: NO_AGENT_NAME }
+}
+
+function getRequest(db: Database.Database, id: string): AgentRequest | undefined {
+  return db.prepare(getSql).get(id) as AgentRequest | undefined
+}
+
+export function listRequests(db: Database.Database): AgentRequest[] {
+  return db.prepare(listSql).all() as AgentRequest[]
+}
+
+export function createRequest(
+  db: Database.Database,
+  noteId: string,
+  line: number,
+  original: string,
+  prompt: string,
+  now = Date.now()
+): AgentRequest {
+  const clean = cleanPrompt(prompt)
+  checkLine(line)
+
+  const note = getNote(db, noteId)
+  if (!note) {
+    throw new Error('Nota no encontrada')
+  }
+  if (note.deletedAt !== null) {
+    throw new Error('La nota está en la papelera')
+  }
+
+  const agent = agentFor(db, clean)
+  const id = randomUUID()
+  db.prepare(insertSql).run(id, noteId, agent.id, agent.name, clean, line, original, now, now)
+
+  return getRequest(db, id) as AgentRequest
+}
+
+/** The agent is picked again only when what was asked changes. */
+export function updateRequest(
+  db: Database.Database,
+  id: string,
+  changes: string | RequestChanges,
+  now = Date.now()
+): AgentRequest {
+  const { prompt, line, original } = typeof changes === 'string' ? { prompt: changes } : changes
+  const clean = prompt === undefined ? undefined : cleanPrompt(prompt)
+  if (line !== undefined) {
+    checkLine(line)
+  }
+  if (original !== undefined && !original.trim()) {
+    throw new Error('Falta el texto del párrafo')
+  }
+  if (clean === undefined && line === undefined && original === undefined) {
+    throw new Error('No hay nada que cambiar')
+  }
+
+  const current = getRequest(db, id)
+  if (!current) {
+    throw new Error('Pedido no encontrado')
+  }
+
+  const agent =
+    clean === undefined ? { id: current.agentId, name: current.agentName } : agentFor(db, clean)
+  db.prepare(updateSql).run(
+    clean ?? current.prompt,
+    agent.id,
+    agent.name,
+    line ?? current.line,
+    original ?? current.original,
+    now,
+    id
+  )
+
+  return getRequest(db, id) as AgentRequest
+}
+
+export function removeRequest(db: Database.Database, id: string): void {
+  const result = db.prepare(deleteSql).run(id)
+  if (result.changes === 0) {
+    throw new Error('Pedido no encontrado')
+  }
+}
+
+/** Best effort: one that fails, because it was already deleted, doesn't stop the others. */
+export function saveRequests(
+  db: Database.Database,
+  { moves, removals }: UnsavedRequests,
+  now = Date.now()
+): void {
+  const attempt = (save: () => void): void => {
+    try {
+      save()
+    } catch {
+      // Already deleted
+    }
+  }
+  for (const id of removals) attempt(() => removeRequest(db, id))
+  for (const [id, place] of moves) attempt(() => updateRequest(db, id, place, now))
+}
+
+/** Every draft of a note that isn't in the trash starts working; returns them. */
+export function sendDrafts(
+  db: Database.Database,
+  durationOf: (agentName: string) => number,
+  now = Date.now()
+): AgentRequest[] {
+  return db.transaction(() => {
+    const drafts = db.prepare(sendableSql).all() as AgentRequest[]
+    return drafts.map(({ id, agentName }) => {
+      db.prepare(startSql).run(now, durationOf(agentName), now, id)
+      return getRequest(db, id) as AgentRequest
+    })
+  })()
+}
+
+/** Leaves a working request for review; `original` is the text the proposal was made from. */
+export function finishRequest(
+  db: Database.Database,
+  id: string,
+  result: string,
+  original: string,
+  now = Date.now()
+): AgentRequest | undefined {
+  const { changes } = db.prepare(finishSql).run(result, original, now, now, id)
+  return changes > 0 ? getRequest(db, id) : undefined
+}
+
+export function returnToDraft(
+  db: Database.Database,
+  id: string,
+  now = Date.now()
+): AgentRequest | undefined {
+  const { changes } = db.prepare(returnSql).run(now, id)
+  return changes > 0 ? getRequest(db, id) : undefined
+}
+
+/** Every working request goes back to draft; returns them. */
+export function stopRequests(db: Database.Database, now = Date.now()): AgentRequest[] {
+  return db.transaction(() => {
+    const working = db.prepare(workingSql).all() as { id: string }[]
+    return working.map(({ id }) => returnToDraft(db, id, now) as AgentRequest)
+  })()
+}

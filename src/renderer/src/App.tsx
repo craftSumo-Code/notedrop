@@ -2,6 +2,20 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Sidebar from './components/Sidebar'
 import NoteList from './components/NoteList'
 import Editor from './components/Editor'
+import type { ViewMode } from './components/Editor'
+import AgentsPanel from './components/agents/AgentsPanel'
+import AgentsSidebar from './components/agents/AgentsSidebar'
+import RobotButton from './components/agents/RobotButton'
+import {
+  agentViewFromKey,
+  agentViewKey,
+  countRequests,
+  defaultAgentView,
+  draftsByNote,
+  isSummarizing,
+  noteBadges
+} from './lib/agentViews'
+import type { MarkPlace, MarkReport } from './lib/requestMarks'
 import { countNotes } from './lib/counts'
 import { createPendingSaves } from './lib/pendingSaves'
 import { searchNotes } from './lib/search'
@@ -11,7 +25,15 @@ import { back, forward, push, replaceView, startHistory } from './lib/history'
 import type { History } from './lib/history'
 import type { Sort, SortField } from './lib/sort'
 import { subtreeIds, withSubtreeCounts } from './lib/notebooks'
-import type { Note, NoteChanges, NoteStatus, Notebook, Tag } from '../../shared/types'
+import type {
+  Agent,
+  AgentRequest,
+  Note,
+  NoteChanges,
+  NoteStatus,
+  Notebook,
+  Tag
+} from '../../shared/types'
 import { statusFromKey, statusLabels } from './lib/status'
 
 const SAVE_DELAY = 500
@@ -20,6 +42,13 @@ const SIDEBAR_MIN = 200
 const SIDEBAR_MAX = 400
 const SIDEBAR_KEY = 'sidebarWidth'
 const SIDEBAR_VISIBLE_KEY = 'sidebarVisible'
+
+/** What is waiting to be saved of a note: its text and where its drafts ended up. */
+type Pending = {
+  changes: NoteChanges
+  moves: Map<string, MarkPlace>
+  removals: Set<string>
+}
 
 function clampWidth(width: number): number {
   return Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(width)))
@@ -118,6 +147,15 @@ function notesIn(
   return active
 }
 
+function withMoves(list: AgentRequest[], moves: Map<string, MarkPlace>): AgentRequest[] {
+  return list.map((r) => ({ ...r, ...moves.get(r.id) }))
+}
+
+/** Where drafts ended up according to what is still to be saved. */
+function unsavedMoves(unsaved: Pending[]): Map<string, MarkPlace> {
+  return new Map(unsaved.flatMap(({ moves }) => [...moves]))
+}
+
 function withSaved(list: Note[], id: string, changes: Partial<Note>): Note[] {
   const updated = list.map((n) => (n.id === id ? { ...n, ...changes } : n))
   return updated.sort((a, b) => b.updatedAt - a.updatedAt)
@@ -141,6 +179,9 @@ function App(): React.JSX.Element {
   const [notes, setNotes] = useState<Note[]>([])
   const [notebooks, setNotebooks] = useState<Notebook[]>([])
   const [tags, setTags] = useState<Tag[]>([])
+  const [agents, setAgents] = useState<Agent[]>([])
+  const [requests, setRequests] = useState<AgentRequest[]>([])
+  const [viewMode, setViewMode] = useState<ViewMode>('editor')
   const [selected, setSelected] = useState('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -177,13 +218,16 @@ function App(): React.JSX.Element {
       // Width just won't be remembered
     }
   }
-  const [pending] = useState(createPendingSaves)
+  const [pending] = useState(() => createPendingSaves<Pending>())
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const selectedNotebook = notebooks.find((nb) => nb.id === selected)
   const selectedTag = tags.find((t) => t.id === selected)
   const viewNotes = notesIn(notes, selected, notebooks, selectedNotebook, selectedTag)
   const visibleNotes = sortNotes(searchNotes(viewNotes, query), sort)
   const selectedNote = visibleNotes.find((n) => n.id === selectedId)
+  const agentView = agentViewFromKey(selected)
+  const pendingRequests = countRequests(requests, notes)
+  const drafts = draftsByNote(requests, notes)
 
   // Layout effects: saved before the change is painted, so closing the app right away keeps it
   useLayoutEffect(() => {
@@ -230,15 +274,19 @@ function App(): React.JSX.Element {
   useEffect(() => {
     const load = async (): Promise<void> => {
       try {
-        const [list, trash, books, tagList] = await Promise.all([
+        const [list, trash, books, tagList, agentList, requestList] = await Promise.all([
           window.api.notes.list(),
           window.api.trash.list(),
           window.api.notebooks.list(),
-          window.api.tags.list()
+          window.api.tags.list(),
+          window.api.agents.list(),
+          window.api.requests.list()
         ])
         setNotes([...list, ...trash])
         setNotebooks(books)
         setTags(tagList)
+        setAgents(agentList)
+        setRequests(requestList)
         setSelectedId(list[0]?.id ?? null)
         setHistory(startHistory({ view: 'all', noteId: list[0]?.id ?? null }))
       } catch {
@@ -248,10 +296,25 @@ function App(): React.JSX.Element {
     load()
   }, [])
 
+  useEffect(
+    () =>
+      window.api.requests.onChanged(async () => {
+        try {
+          const list = await window.api.requests.list()
+          setRequests(withMoves(list, unsavedMoves(pending.values())))
+        } catch {
+          // The list on screen stays until the next change
+        }
+      }),
+    [pending]
+  )
+
   useEffect(() => {
     // Closing the window, quitting and reloading all go through here
     const onBeforeUnload = (e: BeforeUnloadEvent): void => {
-      if (!pending.flushSync(window.api.notes.updateSync)) {
+      const saveNow = (id: string, { changes, moves, removals }: Pending): boolean =>
+        window.api.notes.updateSync(id, changes, { moves: [...moves], removals: [...removals] })
+      if (!pending.flushSync(saveNow)) {
         e.preventDefault()
         setSaveFailed(true)
       }
@@ -260,20 +323,56 @@ function App(): React.JSX.Element {
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [pending])
 
-  const save = async (): Promise<void> => {
+  const write = async (id: string, current: Pending): Promise<void> => {
+    const { updatedAt } = await window.api.notes.update(id, current.changes)
+    setNotes((list) => withSaved(list, id, { updatedAt }))
+    await saveRequests(current)
+  }
+
+  /**
+   * Saves what is waiting, after any save already under way. Returns whether everything was saved;
+   * what wasn't stays pending.
+   */
+  const save = async (): Promise<boolean> => {
     if (timer.current) {
       clearTimeout(timer.current)
       timer.current = null
     }
 
-    const saved = await pending.flush(async (id, changes) => {
-      const { updatedAt } = await window.api.notes.update(id, changes)
-      setNotes((list) => withSaved(list, id, { updatedAt }))
-    })
+    const saved = await pending.flush(write)
     setSaveFailed(!saved)
+    return saved
   }
 
-  const handleChange = (changes: Partial<NoteChanges>): void => {
+  const forgetRequest = (id: string): void => {
+    for (const { moves, removals } of pending.values()) {
+      moves.delete(id)
+      removals.delete(id)
+    }
+    setRequests((list) => list.filter((r) => r.id !== id))
+  }
+
+  // A request that fails must not stop the others, nor what was waiting for the note to be saved
+  const saveRequests = async ({ moves, removals }: Pending): Promise<void> => {
+    for (const id of removals) {
+      try {
+        await window.api.requests.remove(id)
+        forgetRequest(id)
+      } catch {
+        // It stays; the next edit of the note tries again
+      }
+    }
+    for (const [id, place] of moves) {
+      if (removals.has(id)) continue
+      try {
+        await window.api.requests.update(id, place)
+      } catch {
+        // It was removed meanwhile
+      }
+    }
+  }
+
+  const handleChange = (changes: Partial<NoteChanges>, marks: MarkReport[] = []): void => {
     if (!selectedNote) {
       return
     }
@@ -281,11 +380,30 @@ function App(): React.JSX.Element {
     const next: NoteChanges = {
       title: selectedNote.title,
       body: selectedNote.body,
-      ...pending.get(selectedNote.id),
+      ...pending.get(selectedNote.id)?.changes,
       ...changes
     }
-    pending.set(selectedNote.id, next)
+    const unsaved = pending.get(selectedNote.id)
+    const moves = new Map(unsaved?.moves)
+    const removals = new Set(unsaved?.removals)
+    for (const { id, removed, place } of marks) {
+      if (removed) {
+        removals.add(id)
+      } else {
+        removals.delete(id)
+      }
+      const known = moves.get(id) ?? requests.find((r) => r.id === id)
+      const rewritten = place?.original !== undefined && known?.original !== place.original
+      if (place && known && (known.line !== place.line || rewritten)) {
+        moves.set(id, place)
+      }
+    }
+    pending.set(selectedNote.id, { changes: next, moves, removals })
     setNotes((list) => list.map((n) => (n.id === selectedNote.id ? { ...n, ...next } : n)))
+    // Shown right away: the editor can be rebuilt before the save
+    if (moves.size > 0) {
+      setRequests((list) => withMoves(list, moves))
+    }
 
     if (timer.current) {
       clearTimeout(timer.current)
@@ -295,6 +413,7 @@ function App(): React.JSX.Element {
 
   const handleCreate = async (): Promise<void> => {
     await save()
+    const view = agentView ? 'all' : selected
     let note = await window.api.notes.create(selectedNotebook?.id)
     if (selectedTag) {
       note = await window.api.notes.tag(note.id, selectedTag.id)
@@ -303,8 +422,9 @@ function App(): React.JSX.Element {
       note = await window.api.notes.favorite(note.id, true)
     }
     setNotes((list) => [note, ...list])
+    setSelected(view)
     setSelectedId(note.id)
-    setHistory((h) => push(h, { view: selected, noteId: note.id }))
+    setHistory((h) => push(h, { view, noteId: note.id }))
     setQuery('')
   }
 
@@ -313,14 +433,30 @@ function App(): React.JSX.Element {
     setQuery('')
     const notebook = notebooks.find((nb) => nb.id === key)
     const tag = tags.find((t) => t.id === key)
-    const noteId = sortNotes(notesIn(notes, key, notebooks, notebook, tag), sort)[0]?.id ?? null
+    const noteId = agentViewFromKey(key)
+      ? null
+      : (sortNotes(notesIn(notes, key, notebooks, notebook, tag), sort)[0]?.id ?? null)
     setSelectedId(noteId)
     setHistory((h) => push(h, { view: key, noteId }))
+  }
+
+  const handleOpenAgents = (): void => {
+    if (!agentView) {
+      handleSelect(agentViewKey(defaultAgentView(pendingRequests)))
+    }
   }
 
   const handleOpenNote = (id: string): void => {
     setSelectedId(id)
     setHistory((h) => push(h, { view: selected, noteId: id }))
+  }
+
+  // Leaves the agents views for the note, in its notebook, as one step of the history
+  const handleShowNote = ({ id, notebookId }: Note): void => {
+    setSelected(notebookId)
+    setSelectedId(id)
+    setQuery('')
+    setHistory((h) => push(h, { view: notebookId, noteId: id }))
   }
 
   const noteExists = (id: string | null): boolean => id === null || notes.some((n) => n.id === id)
@@ -502,6 +638,70 @@ function App(): React.JSX.Element {
     }
   }
 
+  const handleCreateRequest = async (
+    noteId: string,
+    line: number,
+    original: string,
+    prompt: string
+  ): Promise<void> => {
+    if (!(await save())) throw new Error('No se pudo guardar la nota')
+    const created = await window.api.requests.create(noteId, line, original, prompt)
+    try {
+      const list = await window.api.requests.list()
+      setRequests(withMoves(list, unsavedMoves(pending.values())))
+    } catch {
+      // It was saved: failing to reload must not be reported as a failure to save
+      setRequests((list) => [...list, created])
+    }
+  }
+
+  const handleUpdateRequest = async (id: string, prompt: string): Promise<void> => {
+    const updated = await window.api.requests.update(id, prompt)
+    setRequests((list) =>
+      list.map((r) => (r.id === id ? { ...updated, line: r.line, original: r.original } : r))
+    )
+  }
+
+  const handleRemoveRequest = async (id: string): Promise<void> => {
+    await window.api.requests.remove(id)
+    forgetRequest(id)
+  }
+
+  /** Sends every draft, after saving what was written; false when nothing could be sent. */
+  const handleSendAll = async (): Promise<boolean> => {
+    try {
+      if (!(await save())) return false
+      const sent = new Map((await window.api.requests.sendAll()).map((r) => [r.id, r]))
+      setRequests((list) => list.map((r) => sent.get(r.id) ?? r))
+      return true
+    } catch {
+      // The drafts stay as they were
+      return false
+    }
+  }
+
+  const handleSendFromList = async (): Promise<void> => {
+    if (await handleSendAll()) {
+      handleSelect(agentViewKey('working'))
+    }
+  }
+
+  const handleStopAll = async (): Promise<void> => {
+    const stopped = new Map((await window.api.requests.stopAll()).map((r) => [r.id, r]))
+    // Where each paragraph is on screen may not be saved yet
+    setRequests((list) =>
+      list.map((r) => {
+        const draft = stopped.get(r.id)
+        return draft ? { ...draft, line: r.line, original: r.original } : r
+      })
+    )
+  }
+
+  const handleStopFromList = async (): Promise<void> => {
+    await handleStopAll()
+    handleSelect(agentViewKey('drafts'))
+  }
+
   const handleDuplicate = async (): Promise<void> => {
     if (!selectedNote) {
       return
@@ -591,6 +791,13 @@ function App(): React.JSX.Element {
     }
   }
 
+  const navigation = {
+    canBack,
+    canForward,
+    onBack: () => navigate('back'),
+    onForward: () => navigate('forward')
+  }
+
   return (
     <div className="flex h-full">
       {sidebarVisible && !expanded && (
@@ -617,16 +824,33 @@ function App(): React.JSX.Element {
               onCreateTag={handleCreateTag}
               onRenameTag={handleRenameTag}
               onDeleteTag={handleDeleteTag}
+              agentsButton={
+                <RobotButton
+                  pending={pendingRequests}
+                  open={agentView !== undefined}
+                  onClick={handleOpenAgents}
+                />
+              }
             />
           </div>
         </aside>
       )}
 
-      {!expanded && (
+      {!expanded && agentView && sidebarVisible && (
+        <AgentsSidebar
+          selected={agentView}
+          pending={pendingRequests}
+          agentCount={agents.length}
+          onSelect={(view) => handleSelect(agentViewKey(view))}
+        />
+      )}
+
+      {!expanded && !agentView && (
         <section className="w-75 shrink-0 border-r border-border">
           <NoteList
             title={titleOf(selected, selectedNotebook, selectedTag)}
             notes={visibleNotes}
+            badges={noteBadges(requests, notes)}
             notebooks={notebooks}
             selectedId={selectedId}
             query={query}
@@ -647,11 +871,41 @@ function App(): React.JSX.Element {
           <div className="flex h-full items-center justify-center text-faint">
             No se pudieron cargar las notas
           </div>
+        ) : agentView ? (
+          <AgentsPanel
+            view={agentView}
+            expanded={expanded}
+            onToggleExpand={() => setExpanded((value) => !value)}
+            sidebarVisible={sidebarVisible}
+            onToggleSidebar={() => setSidebarVisible((visible) => !visible)}
+            onNewNote={handleCreate}
+            requests={requests}
+            notes={notes}
+            notebooks={notebooks}
+            onOpenNote={handleShowNote}
+            onUpdateRequest={handleUpdateRequest}
+            onRemoveRequest={handleRemoveRequest}
+            onSendAll={handleSendFromList}
+            onStopAll={handleStopFromList}
+            {...navigation}
+          />
         ) : (
           <Editor
             note={selectedNote}
+            view={viewMode}
+            onViewChange={setViewMode}
             notebooks={notebooks}
             tags={tags}
+            requests={requests}
+            drafts={drafts}
+            working={pendingRequests.working}
+            summarizing={isSummarizing(requests, notes)}
+            onCreateRequest={handleCreateRequest}
+            onUpdateRequest={handleUpdateRequest}
+            onRemoveRequest={handleRemoveRequest}
+            onViewDrafts={() => handleSelect(agentViewKey('drafts'))}
+            onSendAll={handleSendAll}
+            onStopAll={handleStopAll}
             onChange={handleChange}
             onMove={handleMove}
             onAddTag={handleAddTag}
@@ -663,10 +917,7 @@ function App(): React.JSX.Element {
             onSetStatus={handleSetStatus}
             expanded={expanded}
             onToggleExpand={() => setExpanded((value) => !value)}
-            canBack={canBack}
-            canForward={canForward}
-            onBack={() => navigate('back')}
-            onForward={() => navigate('forward')}
+            {...navigation}
           />
         )}
         {saveFailed && (

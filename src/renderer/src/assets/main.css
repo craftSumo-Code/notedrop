@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './theme.css';
+@import './robot.css';
 
 html,
 body,
@@ -20,28 +21,113 @@ body {
   -webkit-app-region: no-drag;
 }
 
-/* Thin theme-colored scrollbar. The thumb is always painted: Chromium does not
-   repaint ::-webkit-scrollbar-thumb when the container's :hover changes.
-   The gutter is reserved so content does not shift when overflow comes and goes. */
+/* Thin theme-colored scrollbars on every container. The thumb is always painted: Chromium
+   does not repaint ::-webkit-scrollbar-thumb when the container's :hover changes. */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--color-border);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-faint);
+}
+
+/* Reserves the gutter so content does not shift when overflow comes and goes. */
 @utility scroll-thin {
   scrollbar-gutter: stable;
-  &::-webkit-scrollbar {
-    width: 6px;
-  }
-  &::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  &::-webkit-scrollbar-thumb {
-    border-radius: 3px;
-    background: var(--color-border);
-  }
-  &::-webkit-scrollbar-thumb:hover {
-    background: var(--color-faint);
-  }
 }
 
 .drag :is(button, input, select, textarea, a) {
   -webkit-app-region: no-drag;
+}
+
+/* Paragraph being asked about. The selectors outrank the line rules of the editor theme */
+.cm-editor .cm-line.cm-request-line {
+  margin: 0 -14px;
+  padding: 0 14px;
+  background: var(--color-accent-900);
+  color: var(--color-strong);
+}
+
+.cm-editor .cm-line.cm-request-first {
+  padding-top: 6px;
+  border-top-left-radius: var(--radius-lg);
+  border-top-right-radius: var(--radius-lg);
+}
+
+.cm-editor .cm-line.cm-request-last {
+  padding-bottom: 6px;
+  border-bottom-left-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+
+/* Paragraph with a draft: faint background, and its number where the "+" would be */
+.cm-editor .cm-line.cm-draft-line {
+  margin: 0 -14px;
+  padding: 0 14px;
+  background: var(--color-surface);
+  color: var(--color-strong);
+}
+
+.cm-editor .cm-line.cm-draft-first {
+  padding-top: 6px;
+  border-top-left-radius: var(--radius-lg);
+  border-top-right-radius: var(--radius-lg);
+}
+
+.cm-editor .cm-line.cm-draft-last {
+  padding-bottom: 6px;
+  border-bottom-left-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+
+/* Paragraph of a sent request: dimmed, it can't be changed */
+.cm-editor .cm-line.cm-locked-line {
+  margin: 0 -14px;
+  padding: 0 14px;
+  background: var(--color-surface);
+  color: var(--color-muted);
+}
+
+.cm-editor .cm-line.cm-locked-first {
+  padding-top: 6px;
+  border-top-left-radius: var(--radius-lg);
+  border-top-right-radius: var(--radius-lg);
+}
+
+.cm-editor .cm-line.cm-locked-last {
+  padding-bottom: 6px;
+  border-bottom-left-radius: var(--radius-lg);
+  border-bottom-right-radius: var(--radius-lg);
+}
+
+.cm-editor .cm-line[data-request-number] {
+  position: relative;
+}
+
+/* Joined paragraphs stack their numbers */
+.cm-editor .cm-line[data-request-number]::before {
+  content: attr(data-request-number);
+  position: absolute;
+  top: 4px;
+  right: calc(100% + 10px);
+  min-width: 28px;
+  border-radius: 14px;
+  background: var(--color-agent-700);
+  color: var(--color-agent-700-fg);
+  font: 700 13px/28px var(--font-sans);
+  text-align: center;
+  white-space: pre;
 }
 
 .markdown {
