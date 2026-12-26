@@ -53,9 +53,7 @@ const noteTagsSql = `
   ORDER BY tags.created_at, tags.rowid
 `
 
-const firstNotebookSql = `
-  SELECT id FROM notebooks ORDER BY created_at, rowid LIMIT 1
-`
+const inboxSql = 'SELECT id FROM notebooks WHERE inbox = 1'
 
 const notebookByIdSql = 'SELECT id FROM notebooks WHERE id = ?'
 
@@ -157,17 +155,17 @@ function findNotebook(db: Database.Database, id: string): { id: string } {
   return notebook
 }
 
-function firstNotebook(db: Database.Database): { id: string } {
-  const notebook = db.prepare(firstNotebookSql).get() as { id: string } | undefined
+function findInbox(db: Database.Database): { id: string } {
+  const notebook = db.prepare(inboxSql).get() as { id: string } | undefined
   if (!notebook) {
-    throw new Error('No hay notebooks')
+    throw new Error('Falta el Inbox')
   }
 
   return notebook
 }
 
 export function createNote(db: Database.Database, now = Date.now(), notebookId?: string): Note {
-  const notebook = notebookId ? findNotebook(db, notebookId) : firstNotebook(db)
+  const notebook = notebookId ? findNotebook(db, notebookId) : findInbox(db)
 
   const id = randomUUID()
   db.prepare(insertNoteSql).run(id, notebook.id, now, now)

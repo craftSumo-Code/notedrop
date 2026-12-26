@@ -3,6 +3,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Database from 'better-sqlite3'
+import type { Notebook } from '../../shared/types'
 import { openDatabase } from './index'
 import { listAgents } from './agents'
 import {
@@ -85,7 +86,7 @@ describe('base de datos', () => {
       'Checklist de deploy',
       'Lecturas pendientes'
     ])
-    expect(count(db, 'notebooks')).toBe(4)
+    expect(count(db, 'notebooks')).toBe(5)
     expect(count(db, 'tags')).toBe(4)
   })
 
@@ -126,13 +127,13 @@ describe('base de datos', () => {
     expect(() => insert.run('nota-x', 'x', NOW, NOW)).toThrow(/FOREIGN KEY/)
   })
 
-  it('crea una nota vacía en el primer notebook', () => {
+  it('sin notebook elegido crea una nota vacía en el Inbox', () => {
     const note = createNote(db, NOW + 1_000)
     const notes = listNotes(db)
 
     expect(note.title).toBe('')
     expect(note.body).toBe('')
-    expect(note.notebook).toBe('Trabajo')
+    expect(note.notebook).toBe('Inbox')
     expect(note.favorite).toBe(false)
     expect(note.deletedAt).toBeNull()
     expect(note.createdAt).toBe(NOW + 1_000)
@@ -141,11 +142,11 @@ describe('base de datos', () => {
     expect(notes[0].id).toBe(note.id)
   })
 
-  it('no crea notas sin notebooks', () => {
+  it('no crea notas sin Inbox ni notebook elegido', () => {
     db.prepare('DELETE FROM notes').run()
     db.prepare('DELETE FROM notebooks').run()
 
-    expect(() => createNote(db, NOW)).toThrow(/No hay notebooks/)
+    expect(() => createNote(db, NOW)).toThrow(/Falta el Inbox/)
   })
 
   it('guarda título y texto y cambia updated_at', () => {
@@ -170,8 +171,9 @@ describe('base de datos', () => {
     expect(() => updateNote(db, 'x', changes, NOW)).toThrow(/Nota no encontrada/)
   })
 
-  it('lista los notebooks en orden de creación', () => {
+  it('lista el Inbox primero y los demás en orden de creación', () => {
     expect(listNotebooks(db).map((nb) => nb.name)).toEqual([
+      'Inbox',
       'Trabajo',
       'Proyectos',
       'Personal',
@@ -186,12 +188,13 @@ describe('base de datos', () => {
     expect(notebook.name).toBe('Recetas')
     expect(typeof notebook.id).toBe('string')
     expect(notebook.id).not.toBe('')
-    expect(notebooks).toHaveLength(5)
+    expect(notebooks).toHaveLength(6)
     expect(notebooks[notebooks.length - 1]).toEqual({
       id: notebook.id,
       name: 'Recetas',
       parentId: null,
-      icon: null
+      icon: null,
+      inbox: false
     })
   })
 
@@ -206,17 +209,17 @@ describe('base de datos', () => {
 
   it('no crea un notebook dentro de uno que no existe', () => {
     expect(() => createNotebook(db, 'Clientes', NOW, 'x')).toThrow(/Notebook padre no encontrado/)
-    expect(listNotebooks(db)).toHaveLength(4)
+    expect(listNotebooks(db)).toHaveLength(5)
   })
 
   it('no crea un notebook sin nombre', () => {
     expect(() => createNotebook(db, '   ', NOW)).toThrow(/Falta el nombre/)
-    expect(listNotebooks(db)).toHaveLength(4)
+    expect(listNotebooks(db)).toHaveLength(5)
   })
 
   it('no crea un notebook repetido', () => {
     expect(() => createNotebook(db, 'Trabajo', NOW)).toThrow(/Ya existe ese notebook/)
-    expect(listNotebooks(db)).toHaveLength(4)
+    expect(listNotebooks(db)).toHaveLength(5)
   })
 
   it('repite un nombre en otro padre, pero no entre hermanos', () => {
@@ -317,7 +320,8 @@ describe('base de datos', () => {
       id: ideas,
       name: 'Ideas',
       parentId: trabajo,
-      icon: null
+      icon: null,
+      inbox: false
     })
     expect(listNotebooks(db).find((nb) => nb.id === ideas)?.parentId).toBe(trabajo)
 
@@ -360,9 +364,10 @@ describe('base de datos', () => {
       id: trabajo,
       name: 'Oficina',
       parentId: null,
-      icon: null
+      icon: null,
+      inbox: false
     })
-    expect(listNotebooks(db)[0].name).toBe('Oficina')
+    expect(listNotebooks(db).find((nb) => nb.id === trabajo)?.name).toBe('Oficina')
     expect(getNote(db, noteId(db, 'Checklist de deploy'))?.notebook).toBe('Oficina')
   })
 
@@ -421,14 +426,14 @@ describe('base de datos', () => {
       expect(() => deleteNotebook(db, trabajo, target)).toThrow(/Falta el notebook para las notas/)
     }
     expect(() => deleteNotebook(db, 'x')).toThrow(/Notebook no encontrado/)
-    expect(listNotebooks(db)).toHaveLength(4)
+    expect(listNotebooks(db)).toHaveLength(5)
   })
 
   it('un notebook raíz vacío se borra sin destino', () => {
     const vacio = createNotebook(db, 'Vacío', NOW)
 
     expect(deleteNotebook(db, vacio.id).notesTo).toBeNull()
-    expect(listNotebooks(db)).toHaveLength(4)
+    expect(listNotebooks(db)).toHaveLength(5)
   })
 
   it('al subir, un hijo con nombre repetido se numera y puede tomar el del borrado', () => {
@@ -443,12 +448,50 @@ describe('base de datos', () => {
     expect(db.pragma('foreign_key_check')).toEqual([])
   })
 
-  it('no borra el único notebook', () => {
-    const [last, ...others] = listNotebooks(db)
-    for (const nb of others) deleteNotebook(db, nb.id, last.id)
+  it('no borra el Inbox, aunque se elija un destino para sus notas', () => {
+    const inbox = notebookId(db, 'Inbox')
+    const note = createNote(db, NOW)
 
-    expect(() => deleteNotebook(db, last.id)).toThrow(/único notebook/)
+    expect(() => deleteNotebook(db, inbox)).toThrow(/No se puede borrar el Inbox/)
+    expect(() => deleteNotebook(db, inbox, notebookId(db, 'Trabajo'))).toThrow(
+      /No se puede borrar el Inbox/
+    )
+    expect(getNote(db, note.id)?.notebookId).toBe(inbox)
+  })
+
+  it('se pueden borrar todos los notebooks menos el Inbox', () => {
+    const [inbox, ...others] = listNotebooks(db)
+    for (const nb of others) deleteNotebook(db, nb.id, inbox.id)
+
+    expect(listNotebooks(db)).toEqual([inbox])
     expect(listNotes(db)).toHaveLength(4)
+  })
+
+  it('no mueve el Inbox, pero deja mover otros notebooks adentro', () => {
+    const inbox = notebookId(db, 'Inbox')
+    const ideas = notebookId(db, 'Ideas')
+
+    expect(() => moveNotebook(db, inbox, ideas)).toThrow(/No se puede mover el Inbox/)
+    expect(listNotebooks(db)[0]).toMatchObject({ id: inbox, parentId: null })
+    expect(moveNotebook(db, ideas, inbox).parentId).toBe(inbox)
+  })
+
+  it('el Inbox renombrado sigue siendo el Inbox', () => {
+    const inbox = notebookId(db, 'Inbox')
+
+    expect(renameNotebook(db, inbox, 'Entrada')).toMatchObject({ name: 'Entrada', inbox: true })
+    const other = createNotebook(db, 'Inbox', NOW)
+
+    expect(other.inbox).toBe(false)
+    expect(createNote(db, NOW).notebookId).toBe(inbox)
+    expect(listNotebooks(db)[0].id).toBe(inbox)
+    expect(() => deleteNotebook(db, inbox)).toThrow(/No se puede borrar el Inbox/)
+  })
+
+  it('la base no deja marcar dos Inbox', () => {
+    const mark = db.prepare('UPDATE notebooks SET inbox = 1 WHERE id = ?')
+
+    expect(() => mark.run(notebookId(db, 'Trabajo'))).toThrow(/UNIQUE/)
   })
 
   it('crea una nota en el notebook elegido', () => {
@@ -802,12 +845,96 @@ describe('migración de notebooks', () => {
       db.close()
 
       expect(notebooks).toEqual([
-        { id: 'nb1', name: 'Viejo', parentId: null, icon: null },
-        { id: child.id, name: 'Hijo', parentId: 'nb1', icon: null }
+        { id: expect.any(String), name: 'Inbox', parentId: null, icon: null, inbox: true },
+        { id: 'nb1', name: 'Viejo', parentId: null, icon: null, inbox: false },
+        { id: child.id, name: 'Hijo', parentId: 'nb1', icon: null, inbox: false }
       ])
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('migración del Inbox', () => {
+  let dir: string
+  let path: string
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'notedrop-'))
+    path = join(dir, 'old.db')
+    const old = new Database(path)
+    old.exec(`
+      CREATE TABLE notebooks (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        parent_id TEXT REFERENCES notebooks(id),
+        icon TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+      INSERT INTO notebooks (id, name, created_at, updated_at) VALUES ('a', 'Trabajo', 1, 1);
+    `)
+    old.close()
+  })
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  function addOld(id: string, name: string, parentId: string | null): void {
+    const old = new Database(path)
+    old
+      .prepare(
+        `INSERT INTO notebooks (id, name, parent_id, created_at, updated_at) VALUES (?, ?, ?, 2, 2)`
+      )
+      .run(id, name, parentId)
+    old.close()
+  }
+
+  function open(): { notebooks: Notebook[]; newNoteIn: string } {
+    const db = openDatabase(path, NOW)
+    try {
+      return { notebooks: listNotebooks(db), newNoteIn: createNote(db, NOW).notebookId }
+    } finally {
+      db.close()
+    }
+  }
+
+  it('crea el Inbox en una base que ya tenía notebooks', () => {
+    const { notebooks, newNoteIn } = open()
+
+    expect(notebooks.map((nb) => [nb.name, nb.inbox])).toEqual([
+      ['Inbox', true],
+      ['Trabajo', false]
+    ])
+    expect(newNoteIn).toBe(notebooks[0].id)
+  })
+
+  it('usa el notebook raíz que ya se llamaba Inbox', () => {
+    addOld('viejo', 'Inbox', null)
+    const { notebooks, newNoteIn } = open()
+
+    expect(notebooks.map((nb) => nb.id)).toEqual(['viejo', 'a'])
+    expect(notebooks[0].inbox).toBe(true)
+    expect(newNoteIn).toBe('viejo')
+  })
+
+  it('no usa un Inbox que está dentro de otro notebook', () => {
+    addOld('hijo', 'Inbox', 'a')
+    const { notebooks } = open()
+
+    expect(notebooks).toHaveLength(3)
+    expect(notebooks[0]).toMatchObject({ name: 'Inbox', parentId: null, inbox: true })
+    expect(notebooks.find((nb) => nb.id === 'hijo')?.inbox).toBe(false)
+  })
+
+  it('no crea otro al volver a abrir, aunque se haya renombrado', () => {
+    const [{ id }] = open().notebooks
+    const db = openDatabase(path, NOW)
+    renameNotebook(db, id, 'Entrada')
+    db.close()
+
+    expect(open().notebooks.map((nb) => nb.name)).toEqual(['Entrada', 'Trabajo'])
   })
 })
 
@@ -851,10 +978,11 @@ describe('migración de nombres de notebooks', () => {
       db.close()
 
       expect(notebooks).toEqual([
-        { id: 'a', name: 'AIBR', parentId: null, icon: null },
-        { id: 'b', name: 'Bugs', parentId: 'a', icon: null },
-        { id: 's', name: 'Slik', parentId: null, icon: null },
-        { id: bugs.id, name: 'Bugs', parentId: 's', icon: null }
+        { id: expect.any(String), name: 'Inbox', parentId: null, icon: null, inbox: true },
+        { id: 'a', name: 'AIBR', parentId: null, icon: null, inbox: false },
+        { id: 'b', name: 'Bugs', parentId: 'a', icon: null, inbox: false },
+        { id: 's', name: 'Slik', parentId: null, icon: null, inbox: false },
+        { id: bugs.id, name: 'Bugs', parentId: 's', icon: null, inbox: false }
       ])
       expect(note?.notebook).toBe('Bugs')
     } finally {

@@ -106,6 +106,8 @@ test('favorita, papelera, restaurar y vaciar', async () => {
     await expect(ui.noNote).toBeVisible()
 
     await ui.sidebarItem('Trabajo').click()
+    await expect(ui.items).toHaveCount(0)
+    await ui.sidebarItem('Inbox').click()
     await expect(ui.items).toHaveCount(1)
     await expect(ui.noteInList(NOTE)).toHaveCount(0)
 

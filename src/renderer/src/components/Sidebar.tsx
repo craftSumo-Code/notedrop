@@ -575,13 +575,14 @@ export default function Sidebar({
               },
               {
                 label: 'Mover notebook…',
+                disabled: menuNotebook.inbox,
                 onSelect: () => setAction({ kind: 'move', id: menu.id })
               },
               'separator',
               {
                 label: 'Borrar notebook…',
                 // New notes always need a notebook
-                disabled: notebooks.length === 1,
+                disabled: menuNotebook.inbox,
                 onSelect: () => setAction({ kind: 'delete', id: menu.id })
               }
             ]}
