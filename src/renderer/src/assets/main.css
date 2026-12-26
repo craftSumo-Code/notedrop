@@ -130,6 +130,17 @@ body {
   white-space: pre;
 }
 
+/* Text of a completed task */
+.cm-editor .cm-done-task {
+  color: var(--color-muted);
+  text-decoration: line-through;
+}
+
+/* "muted" falls short of 4.5:1 on this background */
+.cm-editor .cm-request-line .cm-done-task {
+  color: var(--color-fg);
+}
+
 .markdown {
   @apply text-sm leading-6 text-fg;
 }

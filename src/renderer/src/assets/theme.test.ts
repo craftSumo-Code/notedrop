@@ -89,6 +89,8 @@ describe('contraste del tema', () => {
     ['claro', light]
   ])('en %s el párrafo resaltado y la caja del pedido se leen', (_, theme) => {
     expectReadable(theme, ['strong'], ['bg', 'surface', 'accent-900'])
+    // Text of a completed task inside it
+    expectReadable(theme, ['fg'], ['accent-900'])
     expectReadable(theme, ['agent-500-fg'], ['agent-500'])
   })
 

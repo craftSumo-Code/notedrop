@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { slashCommands } from './slash'
-import { countTasks } from './tasks'
+import { countTasks, findTasks } from './tasks'
 
 const count = (...lines: string[]): [number, number] => {
   const { done, total } = countTasks(lines.join('\n'))
@@ -87,5 +87,33 @@ describe('countTasks', () => {
 
   it('acepta saltos de línea de Windows', () => {
     expect(countTasks('```\r\n- [ ] a\r\n```\r\n- [x] b\r\n')).toEqual({ done: 1, total: 1 })
+  })
+})
+
+describe('findTasks', () => {
+  const find = (...lines: string[]): [boolean, number, number][] =>
+    findTasks(lines.join('\n')).map((task) => [task.done, task.firstLine, task.lastLine])
+
+  it('dice en qué línea está cada tarea', () => {
+    expect(find('# Título', '- [x] a', '- [ ] b', '', '> 1. [X] c')).toEqual([
+      [true, 1, 1],
+      [false, 2, 2],
+      [true, 4, 4]
+    ])
+  })
+
+  it('incluye las líneas en las que sigue el texto de la tarea', () => {
+    expect(find('- [x] a', '  sigue', 'y sigue', '', '  otro párrafo')).toEqual([[true, 0, 2]])
+  })
+
+  it('no incluye lo que cuelga de la tarea', () => {
+    expect(find('- [x] a', '  - b', '    sigue b')).toEqual([[true, 0, 0]])
+    expect(find('- [x] a', '  - [ ] b', '    sigue b')).toEqual([
+      [true, 0, 0],
+      [false, 1, 2]
+    ])
+    expect(find('- [x] a', '  > cita', '  > sigue')).toEqual([[true, 0, 0]])
+    expect(find('- [x] a', '  ```', '  código', '  ```', '  texto')).toEqual([[true, 0, 0]])
+    expect(find('- [x] a', '# Título', 'texto')).toEqual([[true, 0, 0]])
   })
 })

@@ -19,6 +19,7 @@ import { Compartment, EditorState } from '@codemirror/state'
 import type { Extension } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { textareaKeymap } from '../lib/editorKeys'
+import { doneTasks } from '../lib/doneTasks'
 import { externalChange, replaceText, textChange } from '../lib/editorText'
 import { continueList } from '../lib/lists'
 import { applyCommand, filterCommands, slashQuery } from '../lib/slash'
@@ -311,6 +312,7 @@ export default function MarkdownEditor({
           }),
           menuAttributes.of(menuState(undefined)),
           paragraphRequests,
+          doneTasks,
           EditorView.updateListener.of(({ view, state, startState, docChanged, transactions }) => {
             const { open } = state.field(requestsField)
             if (open?.host !== startState.field(requestsField).open?.host) setBox(open)
