@@ -28,6 +28,9 @@ import type { NoteChanges, NoteStatus } from '../shared/types'
 // Tests pass their own database; keep their window state (localStorage) next to it
 if (process.env['NOTEDROP_DB']) {
   app.setPath('userData', join(dirname(process.env['NOTEDROP_DB']), 'user-data'))
+} else {
+  // The app used to be called note-app: keep that folder so existing notes stay where they are
+  app.setPath('userData', join(app.getPath('appData'), 'note-app'))
 }
 
 function createWindow(): void {
@@ -71,7 +74,7 @@ function createWindow(): void {
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
   // Set app user model id for windows
-  electronApp.setAppUserModelId('com.electron')
+  electronApp.setAppUserModelId('com.craftSumoCode.notedrop')
 
   // Default open or close DevTools by F12 in development
   // and ignore CommandOrControl + R in production.

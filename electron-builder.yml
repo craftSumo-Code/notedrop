@@ -1,10 +1,11 @@
-appId: com.craftSumoCode.noteapp
-productName: Note App
+appId: com.craftSumoCode.notedrop
+productName: noteDrop
 directories:
   buildResources: build
 files:
   - '!**/.vscode/*'
-  - '!src/*'
+  - '!{src,e2e,.craftsumocode,.github}/**'
+  - '!{playwright.config.ts,vitest.config.ts,pnpm-workspace.yaml}'
   - '!electron.vite.config.{js,ts,mjs,cjs}'
   - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
@@ -12,19 +13,17 @@ files:
 asarUnpack:
   - resources/**
 win:
-  executableName: note-app
+  executableName: notedrop
 nsis:
-  artifactName: note-app-${version}-setup.${ext}
-  shortcutName: Note App
-  uninstallDisplayName: Note App
+  artifactName: notedrop-${version}-setup.${ext}
+  shortcutName: noteDrop
+  uninstallDisplayName: noteDrop
   createDesktopShortcut: always
 mac:
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
-    - NSCameraUsageDescription: Application requests access to the device's camera.
-    - NSMicrophoneUsageDescription: Application requests access to the device's microphone.
-    - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
-    - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
+    - NSDocumentsFolderUsageDescription: noteDrop guarda en Documentos las notas que exportás.
+    - NSDownloadsFolderUsageDescription: noteDrop guarda en Descargas las notas que exportás.
   notarize: false
 dmg:
   artifactName: ${name}-${version}.${ext}
@@ -33,11 +32,10 @@ linux:
     - AppImage
     - snap
     - deb
-  maintainer: electronjs.org
+  maintainer: craftSumo-Code
   category: Utility
 appImage:
   artifactName: ${name}-${version}.${ext}
 npmRebuild: false
-publish:
-  provider: generic
-  url: https://example.com/auto-updates
+# Sin destino de publicación: la app todavía no busca actualizaciones
+publish: null
