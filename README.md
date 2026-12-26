@@ -71,6 +71,24 @@ GitHub Actions corre el lint, los tipos y las dos suites de pruebas en cada pull
 
 ## Generar instaladores
 
+### Desde GitHub
+
+1. En la pestaña [Actions](https://github.com/craftSumo-Code/notedrop/actions/workflows/instaladores.yml), elegí **Instaladores** y presioná **Run workflow**.
+2. Cuando termine, abrí la ejecución y descargá el archivo que corresponda desde **Artifacts**. Hace falta haber iniciado sesión en GitHub, y los archivos se borran a los 30 días.
+
+| Archivo                        | Para                                   |
+| ------------------------------ | -------------------------------------- |
+| `notedrop-…-windows-setup.exe` | Windows de 64 bits                     |
+| `notedrop-…-mac-arm64.dmg`     | Mac con chip de Apple (M1 o posterior) |
+| `notedrop-…-mac-x64.dmg`       | Mac con procesador Intel               |
+
+Los instaladores no están firmados, así que el sistema avisa la primera vez que se abren:
+
+- **Windows:** en el aviso, elegí **Más información** y después **Ejecutar de todas formas**.
+- **macOS:** intentá abrir la app, andá a **Ajustes del Sistema > Privacidad y seguridad** y presioná **Abrir igualmente**.
+
+### En tu computadora
+
 ```bash
 pnpm build:mac
 pnpm build:win
