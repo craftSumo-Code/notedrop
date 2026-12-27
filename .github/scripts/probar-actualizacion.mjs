@@ -56,15 +56,17 @@ writeFileSync(
 )
 
 const before = await _electron.launch({ executablePath })
-before.process().stderr.pipe(process.stderr)
-before.process().stdout.pipe(process.stdout)
+before.on('console', (message) => console.log(`[app] ${message.text()}`))
 assert.equal(await before.evaluate(({ app }) => app.getVersion()), '0.0.1')
 const page = await before.firstWindow()
 await page.getByRole('button', { name: 'Nueva nota', exact: true }).click()
 await page.getByRole('textbox', { name: 'Título', exact: true }).fill(TITLE)
 
 const button = page.getByRole('button', { name: 'Reiniciar y actualizar' })
-await button.waitFor({ timeout: 120_000 })
+await button.waitFor({ timeout: 120_000 }).catch((error) => {
+  console.error(`Pedidos al servidor: ${requested.join(', ') || 'ninguno'}`)
+  throw error
+})
 const closed = before.waitForEvent('close', { timeout: 60_000 })
 await button.click()
 await closed

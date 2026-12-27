@@ -55,7 +55,7 @@ import {
   updateRequest
 } from './db/requests'
 import { createMacSource, createUpdates, createWindowsSource } from './updates'
-import type { UpdateSource } from './updates'
+import type { Updater, UpdateSource } from './updates'
 import { isModel } from '../shared/models'
 import type {
   NoteChanges,
@@ -132,7 +132,11 @@ function userName(): string {
 function updateSource(): UpdateSource | null {
   if (!app.isPackaged) return null
   if (process.platform === 'win32') {
-    return createWindowsSource(async () => (await import('electron-updater')).autoUpdater)
+    let updater: Updater | undefined
+    // Its `autoUpdater` is missing when loaded with import(): it is a getter Node can't detect
+    return createWindowsSource(
+      async () => (updater ??= new (await import('electron-updater')).NsisUpdater())
+    )
   }
   if (process.platform === 'darwin') {
     // The Intel app also runs on Apple chips, where the other installer is the right one
