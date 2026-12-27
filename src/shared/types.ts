@@ -95,7 +95,15 @@ export type Settings = {
   userName: string
   apiKey: ApiKeyStatus
   models: ModelChoices
+  /** Version of the app. */
+  version: string
 }
+
+/**
+ * A new version of the app. `install`: already downloaded, the app restarts with it. `download`:
+ * the person downloads and installs it.
+ */
+export type Update = { version: string; action: 'install' | 'download'; url: string }
 
 /** `session`: this computer can't encrypt it, so it is only kept until the app closes. */
 export type ApiKeyStatus = 'none' | 'saved' | 'session'
@@ -152,6 +160,14 @@ export type Api = {
     removeApiKey: () => Promise<void>
     /** Gives those agents the model; returns every choice. */
     setModel: (agentIds: string[], model: ModelId) => Promise<ModelChoices>
+  }
+  updates: {
+    /** The new version there is, or null. */
+    get: () => Promise<Update | null>
+    /** Installs it, closing the app, or opens its download. */
+    apply: () => Promise<void>
+    /** Listens to new versions; returns how to stop listening. */
+    onChanged: (listener: (update: Update) => void) => () => void
   }
   trash: {
     list: () => Promise<Note[]>

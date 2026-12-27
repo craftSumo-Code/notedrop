@@ -44,5 +44,8 @@ linux:
 appImage:
   artifactName: ${name}-${version}.${ext}
 npmRebuild: false
-# Sin destino de publicación: la app todavía no busca actualizaciones
-publish: null
+# De acá baja la app las versiones nuevas. Subirlas es tarea de instaladores.yml
+publish:
+  provider: github
+  owner: craftSumo-Code
+  repo: notedrop

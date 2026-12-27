@@ -6,6 +6,7 @@ import {
   dialog,
   ipcMain,
   nativeTheme,
+  net,
   safeStorage
 } from 'electron'
 import { writeFile } from 'fs/promises'
@@ -53,6 +54,8 @@ import {
   saveRequests,
   updateRequest
 } from './db/requests'
+import { createMacSource, createUpdates, createWindowsSource } from './updates'
+import type { Updater, UpdateSource } from './updates'
 import { isModel } from '../shared/models'
 import type {
   NoteChanges,
@@ -123,6 +126,24 @@ function userName(): string {
     // Some systems have no user entry for the process
     return 'Usuario'
   }
+}
+
+/** Only installed apps update themselves; there are no published versions for Linux. */
+function updateSource(): UpdateSource | null {
+  if (!app.isPackaged) return null
+  if (process.platform === 'win32') {
+    let updater: Updater | undefined
+    // Its `autoUpdater` is missing when loaded with import(): it is a getter Node can't detect
+    return createWindowsSource(
+      async () => (updater ??= new (await import('electron-updater')).NsisUpdater())
+    )
+  }
+  if (process.platform === 'darwin') {
+    // The Intel app also runs on Apple chips, where the other installer is the right one
+    const arch = app.runningUnderARM64Translation ? 'arm64' : process.arch
+    return createMacSource((url, init) => net.fetch(url, init), app.getVersion(), arch)
+  }
+  return null
 }
 
 // Same as --color-bg in each theme: the window paints it before the page does
@@ -302,7 +323,8 @@ app.whenReady().then(() => {
     theme: getTheme(db),
     userName: userName(),
     apiKey: apiKey.status(),
-    models: getModels(db)
+    models: getModels(db),
+    version: app.getVersion()
   }))
   ipcMain.handle('settings:saveApiKey', async (_event, value: unknown): Promise<SaveKeyResult> => {
     const key = stringArg(value, 'clave').trim()
@@ -327,6 +349,13 @@ app.whenReady().then(() => {
     saveTheme(db, theme)
     nativeTheme.themeSource = theme
   })
+  const updates = createUpdates(updateSource(), shell.openExternal, (update) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.webContents.send('updates:changed', update)
+    }
+  })
+  ipcMain.handle('updates:get', () => updates.current())
+  ipcMain.handle('updates:apply', () => updates.apply())
   ipcMain.handle('trash:list', () => listTrash(db))
   ipcMain.handle('trash:empty', () => emptyTrash(db))
   ipcMain.handle('agents:list', () => listAgents(db))
@@ -353,6 +382,7 @@ app.whenReady().then(() => {
   ipcMain.handle('requests:sendAll', () => runner.sendAll())
   ipcMain.handle('requests:stopAll', () => runner.stopAll())
   app.on('will-quit', () => {
+    updates.stop()
     runner.cancelAll()
     db.close()
   })
@@ -364,6 +394,7 @@ app.whenReady().then(() => {
   })
 
   createWindow()
+  updates.start()
 
   app.on('activate', function () {
     // On macOS it's common to re-create a window in the app when the

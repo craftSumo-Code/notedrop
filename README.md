@@ -2,7 +2,7 @@
 
 Aplicación de escritorio para tomar notas en Markdown. Las notas se guardan en tu computadora, en una base SQLite, y no hace falta crear una cuenta.
 
-> Está en desarrollo y todavía no hay instaladores publicados. Para probarla, seguí los pasos de [Desarrollo](#desarrollo).
+> Está en desarrollo. Las versiones publicadas están en [Releases](https://github.com/craftSumo-Code/notedrop/releases).
 
 ## Qué hace
 
@@ -45,6 +45,15 @@ La carpeta conserva el nombre anterior de la app, `note-app`, para no perder las
 
 Para usar otra base, por ejemplo mientras desarrollás, indicá su ruta en la variable `NOTEDROP_DB`. Una base nueva empieza sin notas; con `NOTEDROP_SAMPLES=1` se crea con las notas de ejemplo que usan las pruebas.
 
+## Actualizaciones
+
+Al abrirse, y cada 6 horas mientras está abierta, la app instalada busca en Releases si hay una versión nueva:
+
+- **Windows:** la descarga y ofrece **Reiniciar y actualizar**. Si no lo hacés, se instala al cerrar la app.
+- **macOS:** avisa y abre la descarga. Hay que cerrar la app y reemplazarla en Aplicaciones, porque macOS solo deja actualizarse solas a las apps firmadas.
+
+Las notas se conservan. La versión instalada se ve en **Configuración**. Las versiones anteriores a la 1.1.0 no buscan actualizaciones: hay que instalar la nueva a mano.
+
 ## Desarrollo
 
 Necesitás [Node.js](https://nodejs.org/) 22.12 o posterior y [pnpm](https://pnpm.io/) 10.
@@ -72,6 +81,15 @@ GitHub Actions corre el lint, los tipos y las dos suites de pruebas en cada pull
 - `src/renderer`: interfaz en React y Tailwind CSS.
 - `src/shared`: tipos y plantillas compartidos.
 - `e2e`: pruebas de la app completa.
+
+## Publicar una versión
+
+1. Subí `version` en `package.json` (por ejemplo, de `1.1.0` a `1.2.0`) y llevá el cambio a `master`.
+2. GitHub corre las pruebas, genera los instaladores, los instala y abre en Windows y Mac, y en Windows comprueba que una versión anterior se actualice sola. Si todo pasa, deja la versión como **borrador** en [Releases](https://github.com/craftSumo-Code/notedrop/releases). Las apps instaladas todavía no la ven.
+3. Descargá el instalador del borrador y probalo: que abra, que **Configuración** muestre el número nuevo, que tus notas sigan ahí y que lo nuevo funcione. Hacé antes una [copia de las notas](#dónde-están-las-notas).
+4. Editá el borrador, revisá el texto y presioná **Publish release**. A partir de ahí las apps instaladas la ofrecen.
+
+Si encontrás un error en el borrador, corregilo en `master` y corré **Instaladores** a mano: reemplaza los archivos del borrador. Si la versión ya está publicada, corregilo con un número más alto; las apps no vuelven a una versión anterior.
 
 ## Generar instaladores
 
