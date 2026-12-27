@@ -1,11 +1,24 @@
-import { app, shell, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme } from 'electron'
+import {
+  app,
+  shell,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  ipcMain,
+  nativeTheme,
+  safeStorage
+} from 'electron'
 import { writeFile } from 'fs/promises'
 import { userInfo } from 'os'
 import { dirname, join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+import { createKeyStore } from './agents/apiKey'
+import type { Cipher } from './agents/apiKey'
+import { checkKey, createClaudeEngine } from './agents/claude'
 import { createRunner } from './agents/runner'
-import { createSimulator, delayFactor } from './agents/simulator'
+import { AgentError, createSimulator, delayFactor } from './agents/simulator'
+import type { AgentEngine } from './agents/simulator'
 import { openDatabase } from './db'
 import { listAgents } from './db/agents'
 import {
@@ -29,16 +42,25 @@ import {
   moveNotebook,
   renameNotebook
 } from './db/notebooks'
-import { getTheme, isTheme, saveTheme } from './db/settings'
+import { getModels, getTheme, isTheme, saveModel, saveTheme } from './db/settings'
 import { createTag, deleteTag, listTags, renameTag, tagNote, untagNote } from './db/tags'
 import {
+  acceptRequest,
   createRequest,
+  discardRequest,
   listRequests,
   removeRequest,
   saveRequests,
   updateRequest
 } from './db/requests'
-import type { NoteChanges, NoteStatus, RequestChanges, UnsavedRequests } from '../shared/types'
+import { isModel } from '../shared/models'
+import type {
+  NoteChanges,
+  NoteStatus,
+  RequestChanges,
+  SaveKeyResult,
+  UnsavedRequests
+} from '../shared/types'
 
 // Tests pass their own database; keep their window state (localStorage) next to it
 if (process.env['NOTEDROP_DB']) {
@@ -75,6 +97,23 @@ function requestChanges(value: unknown): string | RequestChanges {
     line: line === undefined ? undefined : numberArg(line, 'línea'),
     original: original === undefined ? undefined : stringArg(original, 'párrafo')
   }
+}
+
+function stringsArg(value: unknown, name: string): string[] {
+  if (!Array.isArray(value)) {
+    throw new Error(`Argumento no válido: ${name}`)
+  }
+  return value.map((item) => stringArg(item, name))
+}
+
+// The keychain of macOS, DPAPI on Windows or the password manager of Linux. Without one, Linux
+// would "encrypt" with a password anybody can know
+const systemCipher: Cipher = {
+  available: () =>
+    safeStorage.isEncryptionAvailable() &&
+    (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text'),
+  encrypt: (text) => safeStorage.encryptString(text),
+  decrypt: (data) => safeStorage.decryptString(data)
 }
 
 function userName(): string {
@@ -162,7 +201,24 @@ app.whenReady().then(() => {
   const db = openDatabase(dbPath)
   nativeTheme.themeSource = getTheme(db)
   const simulator = createSimulator(delayFactor(process.env['NOTEDROP_AGENT_DELAY_FACTOR']))
-  const runner = createRunner(db, simulator, (requests) => {
+  const apiKey = createKeyStore(join(app.getPath('userData'), 'claude-api-key'), systemCipher)
+  const pickEngine = (): AgentEngine => {
+    if (apiKey.status() === 'none') return simulator
+    try {
+      return createClaudeEngine(apiKey.read(), getModels(db))
+    } catch (error) {
+      console.error('No se pudo leer la clave de API', error)
+      return {
+        durationOf: () => 0,
+        propose: async () => {
+          throw new AgentError(
+            'No se pudo leer la clave de API guardada. Volvé a cargarla en Configuración.'
+          )
+        }
+      }
+    }
+  }
+  const runner = createRunner(db, pickEngine, (requests) => {
     for (const window of BrowserWindow.getAllWindows()) {
       window.webContents.send('requests:changed', requests)
     }
@@ -242,7 +298,28 @@ app.whenReady().then(() => {
   )
   ipcMain.handle('notes:trash', (_event, id: string) => trashNote(db, id))
   ipcMain.handle('notes:restore', (_event, id: string) => restoreNote(db, id))
-  ipcMain.handle('settings:get', () => ({ theme: getTheme(db), userName: userName() }))
+  ipcMain.handle('settings:get', () => ({
+    theme: getTheme(db),
+    userName: userName(),
+    apiKey: apiKey.status(),
+    models: getModels(db)
+  }))
+  ipcMain.handle('settings:saveApiKey', async (_event, value: unknown): Promise<SaveKeyResult> => {
+    const key = stringArg(value, 'clave').trim()
+    const problem = await checkKey(key)
+    if (problem) {
+      return { ok: false, reason: problem }
+    }
+    apiKey.save(key)
+    return { ok: true, apiKey: apiKey.status() }
+  })
+  ipcMain.handle('settings:removeApiKey', () => apiKey.remove())
+  ipcMain.handle('settings:setModel', (_event, agentIds: unknown, model: unknown) => {
+    if (!isModel(model)) {
+      throw new Error('Argumento no válido: modelo')
+    }
+    return saveModel(db, stringsArg(agentIds, 'agentes'), model)
+  })
   ipcMain.handle('settings:setTheme', (_event, theme: unknown) => {
     if (!isTheme(theme)) {
       throw new Error('Argumento no válido: tema')
@@ -269,6 +346,10 @@ app.whenReady().then(() => {
     updateRequest(db, stringArg(id, 'id'), requestChanges(changes))
   )
   ipcMain.handle('requests:remove', (_event, id: unknown) => removeRequest(db, stringArg(id, 'id')))
+  ipcMain.handle('requests:accept', (_event, id: unknown) => acceptRequest(db, stringArg(id, 'id')))
+  ipcMain.handle('requests:discard', (_event, id: unknown) =>
+    discardRequest(db, stringArg(id, 'id'))
+  )
   ipcMain.handle('requests:sendAll', () => runner.sendAll())
   ipcMain.handle('requests:stopAll', () => runner.stopAll())
   app.on('will-quit', () => {

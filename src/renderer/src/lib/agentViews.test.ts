@@ -51,6 +51,7 @@ function request(noteId: string, status: RequestStatus): AgentRequest {
     result: null,
     status,
     startedAt: null,
+    error: null,
     durationMs: null,
     finishedAt: null,
     createdAt: 0,

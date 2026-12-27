@@ -39,7 +39,10 @@ const api: Api = {
   },
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
-    setTheme: (theme) => ipcRenderer.invoke('settings:setTheme', theme)
+    setTheme: (theme) => ipcRenderer.invoke('settings:setTheme', theme),
+    saveApiKey: (key) => ipcRenderer.invoke('settings:saveApiKey', key),
+    removeApiKey: () => ipcRenderer.invoke('settings:removeApiKey'),
+    setModel: (agentIds, model) => ipcRenderer.invoke('settings:setModel', agentIds, model)
   },
   trash: {
     list: () => ipcRenderer.invoke('trash:list'),
@@ -54,6 +57,8 @@ const api: Api = {
       ipcRenderer.invoke('requests:create', noteId, line, original, prompt),
     update: (id, changes) => ipcRenderer.invoke('requests:update', id, changes),
     remove: (id) => ipcRenderer.invoke('requests:remove', id),
+    accept: (id) => ipcRenderer.invoke('requests:accept', id),
+    discard: (id) => ipcRenderer.invoke('requests:discard', id),
     sendAll: () => ipcRenderer.invoke('requests:sendAll'),
     stopAll: () => ipcRenderer.invoke('requests:stopAll'),
     onChanged: (listener) => {

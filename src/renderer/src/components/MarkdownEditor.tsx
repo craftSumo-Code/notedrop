@@ -28,6 +28,7 @@ import type { MarkReport } from '../lib/requestMarks'
 import RequestBox from './agents/RequestBox'
 import RequestRow from './agents/RequestRow'
 import LockedRequestRow from './agents/LockedRequestRow'
+import ReviewRow from './agents/ReviewRow'
 import {
   blocksHistory,
   closeBox,
@@ -46,8 +47,11 @@ import type { DraftRow, LockedRow, NoteRequest, OpenBox } from './agents/paragra
 type Slash = { start: number; query: string; active: number; top: number; left: number }
 
 export type MarkdownEditorHandle = {
-  /** Swaps in a new text without rebuilding the editor: the caret stays put and it can be undone. */
-  replaceText: (text: string) => void
+  /**
+   * Swaps in the text made from the one on screen, without rebuilding the editor: the caret stays
+   * put and it can be undone.
+   */
+  replaceText: (change: (text: string) => string) => void
 }
 
 export type ParagraphRequests = {
@@ -58,6 +62,8 @@ export type ParagraphRequests = {
   onCreate: (line: number, original: string, prompt: string) => Promise<void>
   onUpdate: (id: string, prompt: string) => Promise<void>
   onRemove: (id: string) => Promise<void>
+  onAccept: (id: string) => Promise<void>
+  onDiscard: (id: string) => Promise<void>
 }
 
 type Props = {
@@ -138,7 +144,13 @@ export default function MarkdownEditor({
   const itemsRef = useRef(requests.items)
   // Positions are followed by the editor itself: only these changes have to reach it
   const itemsKey = JSON.stringify(
-    requests.items.map(({ id, prompt, status, startedAt }) => [id, prompt, status, startedAt])
+    requests.items.map(({ id, prompt, status, error, startedAt }) => [
+      id,
+      prompt,
+      status,
+      error,
+      startedAt
+    ])
   )
   const editing = requests.items.find((item) => item.id === box?.editing)
 
@@ -187,6 +199,11 @@ export default function MarkdownEditor({
     }
   }
 
+  const resolveRequest = async (resolve: () => Promise<void>): Promise<void> => {
+    await resolve()
+    viewRef.current?.focus()
+  }
+
   const removeRequest = async (id: string): Promise<void> => {
     try {
       await requests.onRemove(id)
@@ -202,9 +219,9 @@ export default function MarkdownEditor({
   useImperativeHandle(
     ref,
     () => ({
-      replaceText: (text) => {
+      replaceText: (change) => {
         const view = viewRef.current
-        view?.dispatch(replaceText(view.state, text))
+        view?.dispatch(replaceText(view.state, change(view.state.doc.toString())))
       }
     }),
     []
@@ -273,7 +290,11 @@ export default function MarkdownEditor({
     const showRows = (state: EditorState): void => {
       const next = [...draftRows(state), ...lockedRows(state)]
       const key = JSON.stringify(
-        next.map((row) => [row.id, row.prompt, 'status' in row ? row.status : row.number])
+        next.map((row) => [
+          row.id,
+          row.prompt,
+          ...('status' in row ? [row.status] : [row.number, row.error])
+        ])
       )
       if (key === shownRows) return
       shownRows = key
@@ -369,19 +390,27 @@ export default function MarkdownEditor({
         )}
       {rows.map((row) =>
         createPortal(
-          'status' in row ? (
+          !('status' in row) ? (
+            <RequestRow
+              number={row.number}
+              prompt={row.prompt}
+              error={row.error}
+              onEdit={() => viewRef.current && editRequest(viewRef.current, row.id)}
+              onRemove={() => removeRequest(row.id)}
+            />
+          ) : row.status === 'working' ? (
             <LockedRequestRow
-              status={row.status}
               agentName={row.agentName}
               prompt={row.prompt}
               startedAt={row.startedAt}
             />
           ) : (
-            <RequestRow
-              number={row.number}
+            <ReviewRow
               prompt={row.prompt}
-              onEdit={() => viewRef.current && editRequest(viewRef.current, row.id)}
-              onRemove={() => removeRequest(row.id)}
+              result={row.result ?? ''}
+              enabled={requests.enabled}
+              onAccept={() => resolveRequest(() => requests.onAccept(row.id))}
+              onDiscard={() => resolveRequest(() => requests.onDiscard(row.id))}
             />
           ),
           row.host,

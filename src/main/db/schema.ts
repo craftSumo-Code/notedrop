@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS requests (
   line INTEGER NOT NULL,
   original TEXT NOT NULL,
   result TEXT,
+  error TEXT,
   status TEXT NOT NULL DEFAULT 'draft'
     CHECK (status IN ('draft', 'working', 'review', 'accepted', 'discarded')),
   started_at INTEGER,

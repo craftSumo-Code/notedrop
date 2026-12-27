@@ -2,7 +2,7 @@ import type { Note, Notebook } from '../../../../shared/types'
 import type { NoteGroup } from '../../lib/agentViews'
 import DraftDetail from './DraftDetail'
 import NoteGroupList from './NoteGroupList'
-import Robot from './Robot'
+import RequestSummary from './RequestSummary'
 
 type Props = {
   groups: NoteGroup[]
@@ -16,21 +16,13 @@ export default function DraftsList({ onUpdate, onRemove, ...list }: Props): Reac
   return (
     <NoteGroupList
       {...list}
-      renderRow={({ agentName, prompt, line }) => (
-        <>
-          <Robot state="still" size={20} />
-          <span className="max-w-[40%] shrink-0 truncate font-medium text-agent-300">
-            {agentName}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-fg" title={prompt}>
-            {prompt}
-          </span>
-          <span className="shrink-0 text-13 text-muted">Línea {line}</span>
-        </>
-      )}
+      renderRow={(request) => <RequestSummary request={request} />}
       renderDetail={(request) => (
         <DraftDetail request={request} onUpdate={onUpdate} onRemove={onRemove} />
       )}
+      renderBelow={({ error }) =>
+        error && <p className="pr-3 pb-1.5 pl-[46px] text-13 text-danger-fg">{error}</p>
+      }
     />
   )
 }

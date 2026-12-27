@@ -1,16 +1,22 @@
 import { randomUUID } from 'crypto'
 import type Database from 'better-sqlite3'
-import type { AgentRequest, RequestChanges, UnsavedRequests } from '../../shared/types'
+import { applyProposal } from '../../shared/blocks'
+import type {
+  AcceptedRequest,
+  AgentRequest,
+  RequestChanges,
+  UnsavedRequests
+} from '../../shared/types'
 import { chooseAgent } from '../agents/choose'
 import { listAgents } from './agents'
-import { getNote } from './notes'
+import { getNote, updateNote } from './notes'
 
 // Shown when no agent matches the prompt; it isn't a stored agent
 const NO_AGENT_NAME = 'General'
 
 const selectSql = `
   SELECT id, note_id AS noteId, agent_id AS agentId, agent_name AS agentName, prompt, line,
-    original, result, status, started_at AS startedAt, duration_ms AS durationMs,
+    original, result, status, error, started_at AS startedAt, duration_ms AS durationMs,
     finished_at AS finishedAt, created_at AS createdAt, updated_at AS updatedAt
   FROM requests
 `
@@ -33,7 +39,7 @@ const insertSql = `
 
 const updateSql = `
   UPDATE requests
-  SET prompt = ?, agent_id = ?, agent_name = ?, line = ?, original = ?, updated_at = ?
+  SET prompt = ?, agent_id = ?, agent_name = ?, line = ?, original = ?, error = ?, updated_at = ?
   WHERE id = ?
 `
 
@@ -53,7 +59,7 @@ const workingSql = `
 
 const startSql = `
   UPDATE requests
-  SET status = 'working', started_at = ?, duration_ms = ?, updated_at = ?
+  SET status = 'working', error = NULL, started_at = ?, duration_ms = ?, updated_at = ?
   WHERE id = ?
 `
 
@@ -65,8 +71,18 @@ const finishSql = `
 
 const returnSql = `
   UPDATE requests
-  SET status = 'draft', started_at = NULL, duration_ms = NULL, updated_at = ?
+  SET status = 'draft', error = ?, started_at = NULL, duration_ms = NULL, updated_at = ?
   WHERE id = ? AND status = 'working'
+`
+
+const resolveSql = `
+  UPDATE requests SET status = ?, updated_at = ? WHERE id = ? AND status = 'review'
+`
+
+// The ones already resolved keep the line they had
+const shiftSql = `
+  UPDATE requests SET line = line + ?
+  WHERE note_id = ? AND line > ? AND status IN ('draft', 'working', 'review')
 `
 
 function cleanPrompt(prompt: string): string {
@@ -154,6 +170,8 @@ export function updateRequest(
     agent.name,
     line ?? current.line,
     original ?? current.original,
+    // Asking for something else leaves behind what went wrong
+    clean === undefined || clean === current.prompt ? current.error : null,
     now,
     id
   )
@@ -212,12 +230,14 @@ export function finishRequest(
   return changes > 0 ? getRequest(db, id) : undefined
 }
 
+/** `error` says why, for one that goes back because its agent failed. */
 export function returnToDraft(
   db: Database.Database,
   id: string,
+  error: string | null = null,
   now = Date.now()
 ): AgentRequest | undefined {
-  const { changes } = db.prepare(returnSql).run(now, id)
+  const { changes } = db.prepare(returnSql).run(error, now, id)
   return changes > 0 ? getRequest(db, id) : undefined
 }
 
@@ -225,6 +245,47 @@ export function returnToDraft(
 export function stopRequests(db: Database.Database, now = Date.now()): AgentRequest[] {
   return db.transaction(() => {
     const working = db.prepare(workingSql).all() as { id: string }[]
-    return working.map(({ id }) => returnToDraft(db, id, now) as AgentRequest)
+    return working.map(({ id }) => returnToDraft(db, id, null, now) as AgentRequest)
   })()
+}
+
+function resolveRequest(
+  db: Database.Database,
+  id: string,
+  status: 'accepted' | 'discarded',
+  now: number
+): AgentRequest {
+  const { changes } = db.prepare(resolveSql).run(status, now, id)
+  if (changes === 0) {
+    throw new Error('La propuesta no está para revisar')
+  }
+  return getRequest(db, id) as AgentRequest
+}
+
+/** Puts the proposal in the note, in the place of the paragraph it was made from. */
+export function acceptRequest(
+  db: Database.Database,
+  id: string,
+  now = Date.now()
+): AcceptedRequest {
+  return db.transaction(() => {
+    const request = resolveRequest(db, id, 'accepted', now)
+    const { noteId, line, original, result } = request
+    const note = getNote(db, noteId)
+    if (!note || note.deletedAt !== null) {
+      throw new Error('La nota está en la papelera')
+    }
+
+    const body = note.body.replace(/\r\n?/g, '\n')
+    const applied = applyProposal(body, { line, original, result: result ?? '' })
+    if (!applied) {
+      throw new Error('El párrafo cambió desde que se envió el pedido')
+    }
+    db.prepare(shiftSql).run(applied.growth, noteId, applied.line)
+    return { note: updateNote(db, noteId, { title: note.title, body: applied.text }, now), request }
+  })()
+}
+
+export function discardRequest(db: Database.Database, id: string, now = Date.now()): AgentRequest {
+  return resolveRequest(db, id, 'discarded', now)
 }

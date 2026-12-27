@@ -9,7 +9,7 @@ import { emptyTrash, listNotes, restoreNote, trashNote } from '../db/notes'
 import { createRequest, listRequests, removeRequest, updateRequest } from '../db/requests'
 import { createRunner } from './runner'
 import type { AgentRunner } from './runner'
-import { createSimulator } from './simulator'
+import { AgentError, createSimulator } from './simulator'
 import type { AgentEngine, AgentJob } from './simulator'
 
 const NOW = 1_800_000_000_000
@@ -27,7 +27,11 @@ describe('agentes trabajando', () => {
   let runner: AgentRunner
 
   const start = (engine: AgentEngine = createSimulator()): AgentRunner =>
-    createRunner(db, engine, (requests) => events.push(requests))
+    createRunner(
+      db,
+      () => engine,
+      (requests) => events.push(requests)
+    )
 
   const ask = (prompt: string, text = 'tendrian q ver. Y más', into = note): AgentRequest =>
     createRequest(db, into, 1, text, prompt)
@@ -117,12 +121,13 @@ describe('agentes trabajando', () => {
 
     expect(jobs).toEqual([
       {
+        agentId: expect.any(String),
         agentName: 'Corrector',
         prompt: 'Corregí',
         text: 'Uno',
         instructions: 'Corregí la ortografía y la puntuación, sin cambiar lo que dice.'
       },
-      { agentName: 'General', prompt: 'Traducilo', text: 'Dos', instructions: '' }
+      { agentId: null, agentName: 'General', prompt: 'Traducilo', text: 'Dos', instructions: '' }
     ])
   })
 
@@ -264,9 +269,9 @@ describe('agentes trabajando', () => {
     const simulator = createSimulator()
     runner = start({
       durationOf: simulator.durationOf,
-      propose: async (job) => {
+      propose: async (job, signal) => {
         if (job.agentName === 'Corrector') throw error
-        return simulator.propose(job)
+        return simulator.propose(job, signal)
       }
     })
     const failing = ask('Corregí')
@@ -284,6 +289,67 @@ describe('agentes trabajando', () => {
     expect(statuses()).toEqual(['draft', 'review'])
     expect(events[1]).toEqual([listRequests(db)[0]])
     expect(log).toHaveBeenCalledWith(expect.stringContaining(failing.id), error)
+  })
+
+  it('guarda por qué falló y lo olvida al volver a enviar', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failures = [new AgentError('Sin conexión'), new Error('interno')]
+    runner = start({
+      durationOf: () => 10,
+      propose: async () => {
+        throw failures.shift()
+      }
+    })
+    ask('Resumí')
+    runner.sendAll()
+    await wait(10)
+    expect(listRequests(db)[0]).toMatchObject({ status: 'draft', error: 'Sin conexión' })
+
+    expect(runner.sendAll()[0]).toMatchObject({ status: 'working', error: null })
+    await wait(10)
+    expect(listRequests(db)[0].error).toBe('El agente no pudo responder. Probá de nuevo.')
+  })
+
+  it.each(['stopAll', 'cancelAll'] as const)('%s corta la llamada sin dar error', async (stop) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    runner = start({
+      durationOf: () => 0,
+      propose: (_, signal) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new Error('cortada')))
+        })
+    })
+    ask('Resumí')
+    runner.sendAll()
+    await wait(0)
+
+    runner[stop]()
+    await wait(0)
+
+    expect(log).not.toHaveBeenCalled()
+    expect(listRequests(db)[0].error).toBeNull()
+    expect(statuses()).toEqual([stop === 'stopAll' ? 'draft' : 'working'])
+  })
+
+  it('lo que ya se envió sigue con el motor que tenía', async () => {
+    const answering = (answer: string): AgentEngine => ({
+      durationOf: () => 10,
+      propose: async () => answer
+    })
+    let engine = answering('simulado')
+    runner = createRunner(
+      db,
+      () => engine,
+      () => {}
+    )
+    ask('Resumí')
+    runner.sendAll()
+    engine = answering('Claude')
+    ask('Resumí')
+    runner.sendAll()
+    await wait(10)
+
+    expect(listRequests(db).map((r) => r.result)).toEqual(['simulado', 'Claude'])
   })
 
   it('enviar dos veces seguidas deja un solo temporizador por pedido', () => {
@@ -362,7 +428,11 @@ describe('agentes al abrir la app', () => {
     const note = noteId(first, 'Checklist de deploy')
     createRequest(first, note, 1, 'Uno', 'Corregí')
     createRequest(first, note, 3, 'Dos', 'Resumí')
-    const closing = createRunner(first, createSimulator(), () => {})
+    const closing = createRunner(
+      first,
+      () => createSimulator(),
+      () => {}
+    )
     closing.sendAll()
     await vi.advanceTimersByTimeAsync(5_000)
     closing.cancelAll()
@@ -370,7 +440,11 @@ describe('agentes al abrir la app', () => {
 
     const db = openDatabase(path, NOW)
     const events: AgentRequest[][] = []
-    createRunner(db, createSimulator(), (requests) => events.push(requests))
+    createRunner(
+      db,
+      () => createSimulator(),
+      (requests) => events.push(requests)
+    )
     const requests = listRequests(db)
     db.close()
 

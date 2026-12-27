@@ -107,6 +107,9 @@ describe('contraste del tema', () => {
     ['claro', light]
   ])('en %s el texto de lo listo para revisar se lee', (_, theme) => {
     expectReadable(theme, ['ready'], ['bg'])
+    expectReadable(theme, ['strong'], ['proposal-old', 'proposal-new'])
+    expectReadable(theme, ['ready'], ['proposal-new'])
+    expectReadable(theme, ['danger-fg'], ['proposal-old', 'bg'])
   })
 
   it.each([

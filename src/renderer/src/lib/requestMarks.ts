@@ -1,7 +1,7 @@
 import type { ChangeSet, Text } from '@codemirror/state'
 import type { RequestPlace } from '../../../shared/types'
-import { splitBlocks } from './blocks'
-import type { Block } from './blocks'
+import { splitBlocks } from '../../../shared/blocks'
+import type { Block } from '../../../shared/blocks'
 
 /** A paragraph and the positions it takes in the text. */
 export type Span = Block & { from: number; to: number }

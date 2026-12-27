@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blockAt, splitBlocks } from './blocks'
+import { applyProposal, blockAt, splitBlocks } from './blocks'
 
 const summary = (text: string): [number, string][] =>
   splitBlocks(text).map((block) => [block.line, block.text])
@@ -86,5 +86,29 @@ describe('blockAt', () => {
     expect(blockAt(blocks, 4)).toBeUndefined()
     expect(blockAt(blocks, 9)).toBeUndefined()
     expect(blockAt([], 1)).toBeUndefined()
+  })
+})
+
+describe('applyProposal', () => {
+  it('cambia el párrafo y dice cuántas líneas creció', () => {
+    expect(
+      applyProposal('Uno\n\nDos\nsigue\n\nTres\n', {
+        line: 3,
+        original: 'Dos\nsigue',
+        result: 'Dos\n\n- a\n- b'
+      })
+    ).toEqual({ text: 'Uno\n\nDos\n\n- a\n- b\n\nTres\n', line: 3, growth: 2 })
+  })
+
+  it('entre párrafos iguales, el más cercano a la línea guardada', () => {
+    const text = 'Igual\n\nIgual\n\nIgual'
+    expect(applyProposal(text, { line: 4, original: 'Igual', result: 'X' })?.text).toBe(
+      'Igual\n\nX\n\nIgual'
+    )
+    expect(applyProposal(text, { line: 9, original: 'Igual', result: 'X' })?.line).toBe(5)
+  })
+
+  it('no toca nada si el párrafo ya no dice lo que se envió', () => {
+    expect(applyProposal('Otra cosa', { line: 1, original: 'Uno', result: 'X' })).toBeNull()
   })
 })

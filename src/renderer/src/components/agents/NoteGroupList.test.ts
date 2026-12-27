@@ -34,6 +34,7 @@ const request = (prompt: string): AgentRequest => ({
   line: 1,
   original: 'Texto del párrafo',
   result: null,
+  error: null,
   status: 'draft',
   startedAt: null,
   durationMs: null,

@@ -5,6 +5,7 @@ import SettingsDialog from './components/settings/SettingsDialog'
 import NoteList from './components/NoteList'
 import Editor from './components/Editor'
 import type { ViewMode } from './components/Editor'
+import type { MarkdownEditorHandle } from './components/MarkdownEditor'
 import TemplatesPanel from './components/TemplatesPanel'
 import AgentsPanel from './components/agents/AgentsPanel'
 import AgentsSidebar from './components/agents/AgentsSidebar'
@@ -35,10 +36,13 @@ import type {
   NoteChanges,
   NoteStatus,
   Notebook,
+  SaveKeyResult,
   Settings,
   Tag,
   Theme
 } from '../../shared/types'
+import { applyProposal } from '../../shared/blocks'
+import type { ModelId } from '../../shared/models'
 import { statusFromKey, statusLabels } from './lib/status'
 import { TEMPLATES_VIEW } from './lib/templates'
 
@@ -187,7 +191,12 @@ function App(): React.JSX.Element {
   const [tags, setTags] = useState<Tag[]>([])
   const [agents, setAgents] = useState<Agent[]>([])
   const [requests, setRequests] = useState<AgentRequest[]>([])
-  const [settings, setSettings] = useState<Settings>({ theme: 'system', userName: '' })
+  const [settings, setSettings] = useState<Settings>({
+    theme: 'system',
+    userName: '',
+    apiKey: 'none',
+    models: {}
+  })
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [viewMode, setViewMode] = useState<ViewMode>('editor')
   const [selected, setSelected] = useState('all')
@@ -228,6 +237,8 @@ function App(): React.JSX.Element {
   }
   const [pending] = useState(() => createPendingSaves<Pending>())
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const textRef = useRef<MarkdownEditorHandle>(null)
+  const shownNoteId = useRef<string | undefined>(undefined)
   const selectedNotebook = notebooks.find((nb) => nb.id === selected)
   const selectedTag = tags.find((t) => t.id === selected)
   const viewNotes = notesIn(notes, selected, notebooks, selectedNotebook, selectedTag)
@@ -246,6 +257,10 @@ function App(): React.JSX.Element {
       // Visibility just won't be remembered
     }
   }, [sidebarVisible])
+
+  useLayoutEffect(() => {
+    shownNoteId.current = selectedNote?.id
+  })
 
   useLayoutEffect(() => {
     saveSidebarSections(sidebarSections)
@@ -697,6 +712,17 @@ function App(): React.JSX.Element {
     }
   }
 
+  /** Returns whether they could be loaded. */
+  const reloadRequests = async (): Promise<boolean> => {
+    try {
+      const list = await window.api.requests.list()
+      setRequests(withMoves(list, unsavedMoves(pending.values())))
+      return true
+    } catch {
+      return false
+    }
+  }
+
   const handleCreateRequest = async (
     noteId: string,
     line: number,
@@ -705,13 +731,8 @@ function App(): React.JSX.Element {
   ): Promise<void> => {
     if (!(await save())) throw new Error('No se pudo guardar la nota')
     const created = await window.api.requests.create(noteId, line, original, prompt)
-    try {
-      const list = await window.api.requests.list()
-      setRequests(withMoves(list, unsavedMoves(pending.values())))
-    } catch {
-      // It was saved: failing to reload must not be reported as a failure to save
-      setRequests((list) => [...list, created])
-    }
+    // It was saved: failing to reload must not be reported as a failure to save
+    if (!(await reloadRequests())) setRequests((list) => [...list, created])
   }
 
   const handleUpdateRequest = async (id: string, prompt: string): Promise<void> => {
@@ -724,6 +745,31 @@ function App(): React.JSX.Element {
   const handleRemoveRequest = async (id: string): Promise<void> => {
     await window.api.requests.remove(id)
     forgetRequest(id)
+  }
+
+  const handleAcceptRequest = async (id: string): Promise<void> => {
+    // The proposal goes into the text of the database, which has to be the one on screen
+    if (!(await save())) throw new Error('No se pudo guardar la nota')
+    const { note, request } = await window.api.requests.accept(id)
+    const { line, original, result } = request
+    const apply = (text: string): string =>
+      applyProposal(text, { line, original, result: result ?? '' })?.text ?? text
+
+    // Something typed meanwhile is still to be saved, and must not take the proposal out
+    const unsaved = pending.get(note.id)
+    const body = unsaved ? apply(unsaved.changes.body) : note.body
+    if (unsaved) pending.set(note.id, { ...unsaved, changes: { ...unsaved.changes, body } })
+    setNotes((list) => withSaved(list, note.id, { body, updatedAt: note.updatedAt }))
+    if (shownNoteId.current === note.id) textRef.current?.replaceText(apply)
+    // The lines of the others moved with the text
+    if (!(await reloadRequests())) {
+      setRequests((list) => list.map((r) => (r.id === id ? request : r)))
+    }
+  }
+
+  const handleDiscardRequest = async (id: string): Promise<void> => {
+    const discarded = await window.api.requests.discard(id)
+    setRequests((list) => list.map((r) => (r.id === id ? discarded : r)))
   }
 
   /** Sends every draft, after saving what was written; false when nothing could be sent. */
@@ -862,6 +908,24 @@ function App(): React.JSX.Element {
     }
   }
 
+  const handleSaveApiKey = async (key: string): Promise<SaveKeyResult> => {
+    const result = await window.api.settings.saveApiKey(key)
+    if (result.ok) {
+      setSettings((current) => ({ ...current, apiKey: result.apiKey }))
+    }
+    return result
+  }
+
+  const handleRemoveApiKey = async (): Promise<void> => {
+    await window.api.settings.removeApiKey()
+    setSettings((current) => ({ ...current, apiKey: 'none' }))
+  }
+
+  const handleChangeModel = async (agentIds: string[], model: ModelId): Promise<void> => {
+    const models = await window.api.settings.setModel(agentIds, model)
+    setSettings((current) => ({ ...current, models }))
+  }
+
   const navigation = {
     canBack,
     canForward,
@@ -882,9 +946,12 @@ function App(): React.JSX.Element {
     <div className="flex h-full">
       {settingsOpen && (
         <SettingsDialog
-          theme={settings.theme}
+          settings={settings}
           agents={agents}
           onChangeTheme={handleChangeTheme}
+          onSaveKey={handleSaveApiKey}
+          onRemoveKey={handleRemoveApiKey}
+          onChangeModel={handleChangeModel}
           onClose={() => setSettingsOpen(false)}
         />
       )}
@@ -972,6 +1039,8 @@ function App(): React.JSX.Element {
             onOpenNote={handleShowNote}
             onUpdateRequest={handleUpdateRequest}
             onRemoveRequest={handleRemoveRequest}
+            onAcceptRequest={handleAcceptRequest}
+            onDiscardRequest={handleDiscardRequest}
             onSendAll={handleSendFromList}
             onStopAll={handleStopFromList}
             {...panel}
@@ -984,6 +1053,7 @@ function App(): React.JSX.Element {
           />
         ) : (
           <Editor
+            textRef={textRef}
             note={selectedNote}
             view={viewMode}
             onViewChange={setViewMode}
@@ -996,6 +1066,8 @@ function App(): React.JSX.Element {
             onCreateRequest={handleCreateRequest}
             onUpdateRequest={handleUpdateRequest}
             onRemoveRequest={handleRemoveRequest}
+            onAcceptRequest={handleAcceptRequest}
+            onDiscardRequest={handleDiscardRequest}
             onViewDrafts={() => handleSelect(agentViewKey('drafts'))}
             onSendAll={handleSendAll}
             onStopAll={handleStopAll}
