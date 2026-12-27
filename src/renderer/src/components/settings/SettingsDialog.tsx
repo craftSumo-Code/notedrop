@@ -87,6 +87,7 @@ export default function SettingsDialog({
                 {label}
               </button>
             ))}
+            <p className="mt-auto px-2.5 text-13 text-muted">Versión {settings.version}</p>
           </nav>
           <div className="min-w-0 flex-1 overflow-y-auto px-6 py-5">
             {section === 'theme' ? (

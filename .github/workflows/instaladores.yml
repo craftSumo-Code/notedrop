@@ -2,12 +2,19 @@ name: Instaladores
 
 on:
   workflow_dispatch:
+  # Al subir el número de versión en master, deja la versión nueva como borrador en Releases
+  push:
+    branches: [master]
+    paths:
+      - package.json
   # Comprueba los instaladores cuando cambia lo que los define
   pull_request:
     paths:
       - .github/workflows/instaladores.yml
-      - .github/scripts/probar-instalada.mjs
+      - .github/scripts/**
       - electron-builder.yml
+      - package.json
+      - src/main/updates.ts
       - build/**
 
 permissions:
@@ -18,8 +25,50 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  version:
+    name: Versión
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      numero: ${{ steps.version.outputs.numero }}
+      construir: ${{ steps.version.outputs.construir }}
+      borrador: ${{ steps.version.outputs.borrador }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANTERIOR: ${{ github.event.before }}
+        run: |
+          numero=$(jq -r .version package.json)
+          construir=true
+          borrador=false
+          if [ "$GITHUB_REF" = refs/heads/master ]; then
+            borrador=true
+            if [ "$GITHUB_EVENT_NAME" = push ] &&
+              [ "$(git show "$ANTERIOR:package.json" | jq -r .version)" = "$numero" ]; then
+              # package.json cambió por otra cosa
+              construir=false
+              borrador=false
+            elif gh api "repos/$GITHUB_REPOSITORY/releases/tags/v$numero" --silent 2>/dev/null; then
+              echo "::notice::La versión $numero ya está publicada. Para preparar otra, subí el número en package.json."
+              borrador=false
+            fi
+          fi
+          printf '%s\n' "numero=$numero" "construir=$construir" "borrador=$borrador" | tee -a "$GITHUB_OUTPUT"
+
+  pruebas:
+    name: Pruebas
+    needs: version
+    if: needs.version.outputs.borrador == 'true'
+    uses: ./.github/workflows/ci.yml
+
   instalador:
     name: ${{ matrix.nombre }}
+    needs: version
+    if: needs.version.outputs.construir == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
@@ -47,6 +96,15 @@ jobs:
       # Sin scripts: better-sqlite3 ya trae el binario de cada sistema y no hace falta compilarlo
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm exec electron-vite build
+      # Una versión anterior, para probar que se actualiza sola. Va antes y fuera de dist/ para
+      # que un instalador no termine dentro del otro
+      - name: Generar una versión anterior (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: >
+          pnpm exec electron-builder ${{ matrix.opciones }} --publish never
+          -c.extraMetadata.version=0.0.1
+          -c.directories.output="$RUNNER_TEMP/anterior"
       # electron-builder no firma en los PR. Aquí la firma es local y no usa ningún certificado,
       # así que se activa para probar el mismo instalador que se descarga.
       - run: pnpm exec electron-builder ${{ matrix.opciones }} --publish never
@@ -60,6 +118,13 @@ jobs:
           $setup = Get-Item dist/*-setup.exe
           Start-Process $setup.FullName -ArgumentList '/S' -Wait
           node .github/scripts/probar-instalada.mjs "$env:LOCALAPPDATA\Programs\notedrop\notedrop.exe"
+
+      - name: Actualizar desde la versión anterior (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-Item "$env:RUNNER_TEMP/anterior/*-setup.exe"
+          node .github/scripts/probar-actualizacion.mjs $setup.FullName dist
 
       - name: Instalar y abrir la app (Mac)
         if: runner.os == 'macOS'
@@ -78,3 +143,60 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 30
+
+      # Lo que lee la app para saber qué versión hay y comprobar la descarga
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Windows'
+        with:
+          name: datos-de-actualizacion
+          path: |
+            dist/latest.yml
+            dist/*.exe.blockmap
+          if-no-files-found: error
+          retention-days: 30
+
+  borrador:
+    name: Borrador en Releases
+    needs: [version, pruebas, instalador]
+    if: needs.version.outputs.borrador == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: archivos
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.numero }}
+        run: |
+          tag="v$VERSION"
+          cd archivos
+          ls -l
+          # Sin alguno de estos, una app instalada no podría actualizarse
+          for archivo in latest.yml "notedrop-$VERSION-windows-setup.exe" \
+            "notedrop-$VERSION-windows-setup.exe.blockmap" \
+            "notedrop-$VERSION-mac-arm64.dmg" "notedrop-$VERSION-mac-x64.dmg"; do
+            test -f "$archivo" || { echo "::error::Falta $archivo"; exit 1; }
+          done
+
+          estado=$(gh api "repos/$GH_REPO/releases?per_page=100" \
+            --jq ".[] | select(.tag_name == \"$tag\") | if .draft then \"borrador\" else \"publicada\" end")
+          case "$estado" in
+            '')
+              gh release create "$tag" --draft --target "$GITHUB_SHA" \
+                --title "noteDrop $VERSION" --generate-notes ./*
+              ;;
+            borrador)
+              gh release edit "$tag" --draft --target "$GITHUB_SHA"
+              gh release upload "$tag" --clobber ./*
+              ;;
+            *)
+              echo "::error::La versión $VERSION ya está publicada y no se modifica"
+              exit 1
+              ;;
+          esac
+          echo "La versión $VERSION está como borrador en [Releases](https://github.com/$GH_REPO/releases). Probala y publicala desde ahí." >> "$GITHUB_STEP_SUMMARY"

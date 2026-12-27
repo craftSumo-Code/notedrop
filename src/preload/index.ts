@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
-import type { AgentRequest, Api } from '../shared/types'
+import type { AgentRequest, Api, Update } from '../shared/types'
 
 const api: Api = {
   notes: {
@@ -43,6 +43,17 @@ const api: Api = {
     saveApiKey: (key) => ipcRenderer.invoke('settings:saveApiKey', key),
     removeApiKey: () => ipcRenderer.invoke('settings:removeApiKey'),
     setModel: (agentIds, model) => ipcRenderer.invoke('settings:setModel', agentIds, model)
+  },
+  updates: {
+    get: () => ipcRenderer.invoke('updates:get'),
+    apply: () => ipcRenderer.invoke('updates:apply'),
+    onChanged: (listener) => {
+      const handle = (_event: unknown, update: Update): void => listener(update)
+      ipcRenderer.on('updates:changed', handle)
+      return () => {
+        ipcRenderer.removeListener('updates:changed', handle)
+      }
+    }
   },
   trash: {
     list: () => ipcRenderer.invoke('trash:list'),

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Sidebar from './components/Sidebar'
 import SidebarFooter from './components/SidebarFooter'
+import UpdateNotice from './components/UpdateNotice'
 import SettingsDialog from './components/settings/SettingsDialog'
 import NoteList from './components/NoteList'
 import Editor from './components/Editor'
@@ -39,7 +40,8 @@ import type {
   SaveKeyResult,
   Settings,
   Tag,
-  Theme
+  Theme,
+  Update
 } from '../../shared/types'
 import { applyProposal } from '../../shared/blocks'
 import type { ModelId } from '../../shared/models'
@@ -195,8 +197,10 @@ function App(): React.JSX.Element {
     theme: 'system',
     userName: '',
     apiKey: 'none',
-    models: {}
+    models: {},
+    version: ''
   })
+  const [update, setUpdate] = useState<Update | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [viewMode, setViewMode] = useState<ViewMode>('editor')
   const [selected, setSelected] = useState('all')
@@ -327,6 +331,16 @@ function App(): React.JSX.Element {
       .catch(() => {
         // The notes work without them
       })
+  }, [])
+
+  useEffect(() => {
+    window.api.updates
+      .get()
+      .then((found) => setUpdate((current) => current ?? found))
+      .catch(() => {
+        // The notice shows up the next time the app opens
+      })
+    return window.api.updates.onChanged(setUpdate)
   }, [])
 
   useEffect(
@@ -926,6 +940,11 @@ function App(): React.JSX.Element {
     setSettings((current) => ({ ...current, models }))
   }
 
+  const handleApplyUpdate = async (): Promise<void> => {
+    // Installing closes the app: what couldn't be saved would be lost
+    if (await save()) await window.api.updates.apply()
+  }
+
   const navigation = {
     canBack,
     canForward,
@@ -988,6 +1007,13 @@ function App(): React.JSX.Element {
               }
             />
           </div>
+          {update && (
+            <UpdateNotice
+              update={update}
+              onApply={handleApplyUpdate}
+              onDismiss={() => setUpdate(null)}
+            />
+          )}
           <SidebarFooter
             userName={settings.userName}
             onOpenSettings={() => setSettingsOpen(true)}
