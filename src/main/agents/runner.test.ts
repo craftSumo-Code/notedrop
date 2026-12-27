@@ -42,7 +42,7 @@ describe('agentes trabajando', () => {
 
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW })
-    db = openDatabase(':memory:', NOW)
+    db = openDatabase(':memory:', NOW, true)
     note = noteId(db, 'Checklist de deploy')
     events = []
     runner = start()
@@ -424,7 +424,7 @@ describe('agentes al abrir la app', () => {
   })
 
   it('lo que quedó trabajando vuelve a borrador; lo terminado queda para revisar', async () => {
-    const first = openDatabase(path, NOW)
+    const first = openDatabase(path, NOW, true)
     const note = noteId(first, 'Checklist de deploy')
     createRequest(first, note, 1, 'Uno', 'Corregí')
     createRequest(first, note, 3, 'Dos', 'Resumí')

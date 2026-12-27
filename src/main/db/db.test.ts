@@ -66,7 +66,7 @@ describe('base de datos', () => {
   let db: Database.Database
 
   beforeEach(() => {
-    db = openDatabase(':memory:', NOW)
+    db = openDatabase(':memory:', NOW, true)
   })
 
   afterEach(() => {
@@ -80,7 +80,7 @@ describe('base de datos', () => {
     expect(names).toEqual(expect.arrayContaining(['notes', 'notebooks', 'tags', 'note_tags']))
   })
 
-  it('carga los datos de ejemplo en una base vacía', () => {
+  it('carga los datos de ejemplo si se piden', () => {
     expect(listNotes(db).map((note) => note.title)).toEqual([
       'Setup de Electron con Vite',
       'Ideas para la búsqueda',
@@ -876,6 +876,45 @@ describe('migración de notebooks', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('primera apertura', () => {
+  let dir: string
+  let path: string
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'notedrop-'))
+    path = join(dir, 'new.db')
+  })
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('una base nueva no trae notas ni etiquetas, solo el Inbox y los agentes', () => {
+    const db = openDatabase(path, NOW)
+    const notebooks = listNotebooks(db)
+    const agents = listAgents(db)
+
+    expect(count(db, 'notes')).toBe(0)
+    expect(count(db, 'tags')).toBe(0)
+    expect(notebooks.map((nb) => [nb.name, nb.inbox])).toEqual([['Inbox', true]])
+    expect(agents).toHaveLength(4)
+    db.close()
+  })
+
+  it('al actualizar se conserva todo lo que ya había', () => {
+    const old = openDatabase(path, NOW, true)
+    createNote(old, NOW)
+    const before = [listNotes(old), listNotebooks(old), listTags(old)]
+    old.close()
+
+    const db = openDatabase(path, NOW + 1_000)
+    const after = [listNotes(db), listNotebooks(db), listTags(db)]
+    db.close()
+
+    expect(after).toEqual(before)
   })
 })
 

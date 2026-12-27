@@ -1055,6 +1055,8 @@ function App(): React.JSX.Element {
           <Editor
             textRef={textRef}
             note={selectedNote}
+            // The Inbox always exists: without notebooks, nothing has loaded yet
+            noNotes={notebooks.length > 0 && notes.length === 0}
             view={viewMode}
             onViewChange={setViewMode}
             notebooks={notebooks}

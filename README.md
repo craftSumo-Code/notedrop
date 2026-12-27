@@ -43,7 +43,7 @@ En el archivo `notedrop.db`, dentro de la carpeta de datos de la app:
 
 La carpeta conserva el nombre anterior de la app, `note-app`, para no perder las notas ya creadas. Para hacer una copia de seguridad, cerrá la app y copiá el archivo.
 
-Para usar otra base, por ejemplo mientras desarrollás, indicá su ruta en la variable `NOTEDROP_DB`.
+Para usar otra base, por ejemplo mientras desarrollás, indicá su ruta en la variable `NOTEDROP_DB`. Una base nueva empieza sin notas; con `NOTEDROP_SAMPLES=1` se crea con las notas de ejemplo que usan las pruebas.
 
 ## Desarrollo
 

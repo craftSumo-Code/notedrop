@@ -1,4 +1,4 @@
-// Abre la app instalada con una base nueva y comprueba que muestra las notas de ejemplo.
+// Abre la app instalada con una base nueva y comprueba que empieza sin notas.
 // Uso: node .github/scripts/probar-instalada.mjs <ejecutable>
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,11 +14,11 @@ const app = await _electron.launch({
 
 try {
   const page = await app.firstWindow()
-  await page.getByText('Setup de Electron con Vite').first().waitFor({ timeout: 30_000 })
+  await page.getByText('No hay notas.').waitFor({ timeout: 30_000 })
   const info = await app.evaluate(
     ({ app }) => `${app.getVersion()} ${process.platform}-${process.arch}`
   )
-  console.log(`La app abre y lee la base: noteDrop ${info}`)
+  console.log(`La app abre y empieza sin notas: noteDrop ${info}`)
 } finally {
   await app.close()
 }

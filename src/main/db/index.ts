@@ -87,7 +87,8 @@ function migrate(db: Database.Database): void {
   }
 }
 
-export function openDatabase(path: string, now = Date.now()): Database.Database {
+/** A new database has no notes, only the Inbox and the agents. `samples` adds the tests' data. */
+export function openDatabase(path: string, now = Date.now(), samples = false): Database.Database {
   if (path !== ':memory:') {
     mkdirSync(dirname(path), { recursive: true })
   }
@@ -100,7 +101,9 @@ export function openDatabase(path: string, now = Date.now()): Database.Database 
     seedAgentsOnce(db, now)
   })()
   migrate(db)
-  seedIfEmpty(db, now)
+  if (samples) {
+    seedIfEmpty(db, now)
+  }
   // After the samples, which are only added while there are no notebooks
   ensureInbox(db, now)
   return db
