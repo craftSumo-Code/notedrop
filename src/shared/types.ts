@@ -82,6 +82,15 @@ export type DeleteNotebookResult = { notebooks: Notebook[]; notesTo: Notebook | 
 /** Requests of a note that changed with its text: where they are now, and the ones to delete. */
 export type UnsavedRequests = { moves: [id: string, place: RequestChanges][]; removals: string[] }
 
+export const themes = ['system', 'light', 'dark'] as const
+export type Theme = (typeof themes)[number]
+
+export type Settings = {
+  theme: Theme
+  /** Name of the computer's user: the app has no accounts. */
+  userName: string
+}
+
 export type Api = {
   notes: {
     list: () => Promise<Note[]>
@@ -119,6 +128,10 @@ export type Api = {
     create: (name: string) => Promise<Tag>
     rename: (id: string, name: string) => Promise<Tag>
     delete: (id: string) => Promise<void>
+  }
+  settings: {
+    get: () => Promise<Settings>
+    setTheme: (theme: Theme) => Promise<void>
   }
   trash: {
     list: () => Promise<Note[]>

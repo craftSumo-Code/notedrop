@@ -1,5 +1,6 @@
 import { app, shell, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme } from 'electron'
 import { writeFile } from 'fs/promises'
+import { userInfo } from 'os'
 import { dirname, join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -28,6 +29,7 @@ import {
   moveNotebook,
   renameNotebook
 } from './db/notebooks'
+import { getTheme, isTheme, saveTheme } from './db/settings'
 import { createTag, deleteTag, listTags, renameTag, tagNote, untagNote } from './db/tags'
 import {
   createRequest,
@@ -72,6 +74,15 @@ function requestChanges(value: unknown): string | RequestChanges {
     prompt: prompt === undefined ? undefined : stringArg(prompt, 'pedido'),
     line: line === undefined ? undefined : numberArg(line, 'línea'),
     original: original === undefined ? undefined : stringArg(original, 'párrafo')
+  }
+}
+
+function userName(): string {
+  try {
+    return userInfo().username
+  } catch {
+    // Some systems have no user entry for the process
+    return 'Usuario'
   }
 }
 
@@ -149,6 +160,7 @@ app.whenReady().then(() => {
 
   const dbPath = process.env['NOTEDROP_DB'] || join(app.getPath('userData'), 'notedrop.db')
   const db = openDatabase(dbPath)
+  nativeTheme.themeSource = getTheme(db)
   const simulator = createSimulator(delayFactor(process.env['NOTEDROP_AGENT_DELAY_FACTOR']))
   const runner = createRunner(db, simulator, (requests) => {
     for (const window of BrowserWindow.getAllWindows()) {
@@ -230,6 +242,14 @@ app.whenReady().then(() => {
   )
   ipcMain.handle('notes:trash', (_event, id: string) => trashNote(db, id))
   ipcMain.handle('notes:restore', (_event, id: string) => restoreNote(db, id))
+  ipcMain.handle('settings:get', () => ({ theme: getTheme(db), userName: userName() }))
+  ipcMain.handle('settings:setTheme', (_event, theme: unknown) => {
+    if (!isTheme(theme)) {
+      throw new Error('Argumento no válido: tema')
+    }
+    saveTheme(db, theme)
+    nativeTheme.themeSource = theme
+  })
   ipcMain.handle('trash:list', () => listTrash(db))
   ipcMain.handle('trash:empty', () => emptyTrash(db))
   ipcMain.handle('agents:list', () => listAgents(db))

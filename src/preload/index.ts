@@ -37,6 +37,10 @@ const api: Api = {
     rename: (id, name) => ipcRenderer.invoke('tags:rename', id, name),
     delete: (id) => ipcRenderer.invoke('tags:delete', id)
   },
+  settings: {
+    get: () => ipcRenderer.invoke('settings:get'),
+    setTheme: (theme) => ipcRenderer.invoke('settings:setTheme', theme)
+  },
   trash: {
     list: () => ipcRenderer.invoke('trash:list'),
     empty: () => ipcRenderer.invoke('trash:empty')
