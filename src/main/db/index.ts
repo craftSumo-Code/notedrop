@@ -74,6 +74,10 @@ function migrate(db: Database.Database): void {
       ON notebooks (COALESCE(parent_id, ''), name)
   `)
 
+  if (!columnsOf(db, 'requests').includes('error')) {
+    db.exec('ALTER TABLE requests ADD COLUMN error TEXT')
+  }
+
   const noteColumns = db.prepare('PRAGMA table_info(notes)').all() as { name: string }[]
   if (!noteColumns.some((c) => c.name === 'status')) {
     db.exec(`

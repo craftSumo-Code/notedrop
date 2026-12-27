@@ -107,16 +107,17 @@ test('el tema elegido se aplica en el momento y se recuerda', async () => {
   })
 })
 
-test('la sección de la API avisa que todavía no se puede usar', async () => {
+test('sin clave, la sección de la API dice que las respuestas son simuladas', async () => {
   await withApp(async ({ page }) => {
     const dialog = await openSettings(page())
     await dialog.getByRole('button', { name: 'API de Claude' }).click()
 
-    await expect(dialog.getByRole('note')).toContainText('Todavía no se puede usar.')
-    await expect(dialog.locator('input[type=password]')).toBeDisabled()
+    await expect(dialog.getByRole('status')).toContainText('responden con textos simulados')
     await expect(dialog.getByRole('button', { name: 'Comprobar y guardar' })).toBeDisabled()
     for (const name of ['Resumidor', 'Corrector', 'Ideas', 'Organizador', 'General']) {
-      await expect(dialog.getByLabel(`Modelo de ${name}`, { exact: true })).toBeDisabled()
+      const model = dialog.getByLabel(`Modelo de ${name}`, { exact: true })
+      await expect(model).toBeDisabled()
+      await expect(model).toHaveValue('claude-opus-5-6')
     }
   })
 })

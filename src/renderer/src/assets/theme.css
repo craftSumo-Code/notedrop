@@ -42,6 +42,8 @@
 
   /* Propuesta lista para revisar */
   --color-ready: #b9cc3f;
+  --color-proposal-old: #1f1e24;
+  --color-proposal-new: #18321c;
 
   /* Línea que une los pedidos con su nota */
   --color-guide: #1d5563;
@@ -155,6 +157,8 @@
     --color-agent-900: #dddbee;
 
     --color-ready: #5e6b00;
+    --color-proposal-old: #f6ddd0;
+    --color-proposal-new: #e6ebc4;
 
     --color-guide: #8faaa9;
 

@@ -4,7 +4,7 @@ import type { Extension, Range, Transaction } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view'
 import type { DecorationSet } from '@codemirror/view'
 import type { AgentRequest } from '../../../../shared/types'
-import { blockAt } from '../../lib/blocks'
+import { blockAt } from '../../../../shared/blocks'
 import { externalChange } from '../../lib/editorText'
 import { guardLocked, survivor } from '../../lib/paragraphLock'
 import { isAttached, moveAnchor, placeRequests, spanOf, spansOf } from '../../lib/requestMarks'
@@ -12,7 +12,7 @@ import type { Anchor, MarkReport, Span } from '../../lib/requestMarks'
 
 export type NoteRequest = Pick<
   AgentRequest,
-  'id' | 'line' | 'original' | 'prompt' | 'status' | 'agentName' | 'startedAt'
+  'id' | 'line' | 'original' | 'result' | 'prompt' | 'status' | 'error' | 'agentName' | 'startedAt'
 >
 
 export type OpenBox = {
@@ -28,13 +28,18 @@ export type OpenBox = {
 export type DraftRow = {
   id: string
   prompt: string
+  /** Why it couldn't be answered the last time. */
+  error: string | null
   number: number
   /** Where React draws the row. */
   host: HTMLElement
 }
 
 /** A sent request as it shows under the paragraph it keeps locked. */
-export type LockedRow = Pick<NoteRequest, 'id' | 'prompt' | 'agentName' | 'startedAt'> & {
+export type LockedRow = Pick<
+  NoteRequest,
+  'id' | 'prompt' | 'result' | 'agentName' | 'startedAt'
+> & {
   status: 'working' | 'review'
   host: HTMLElement
 }
@@ -228,24 +233,31 @@ export function draftRows(state: EditorState): (DraftRow & { span: Span })[] {
 
   return items
     .filter((item) => item.status === 'draft')
-    .flatMap(({ id, prompt }) => {
+    .flatMap(({ id, prompt, error }) => {
       const mark = marks.get(id)
       const span = mark && spanOf(spans, mark)
-      return mark && span ? [{ id, prompt, span, from: mark.from, host: mark.host }] : []
+      return mark && span ? [{ id, prompt, error, span, from: mark.from, host: mark.host }] : []
     })
     .sort((a, b) => a.span.from - b.span.from || a.from - b.from)
-    .map(({ id, prompt, span, host }, i) => ({ id, prompt, span, host, number: i + 1 }))
+    .map(({ id, prompt, error, span, host }, i) => ({
+      id,
+      prompt,
+      error,
+      span,
+      host,
+      number: i + 1
+    }))
 }
 
 /** The sent requests that have a paragraph, in the order they show in the note. */
 export function lockedRows(state: EditorState): (LockedRow & { span: Span })[] {
   const { items, spans, marks } = state.field(requestsField)
   return items
-    .flatMap(({ id, prompt, status, agentName, startedAt }) => {
+    .flatMap(({ id, prompt, result, status, agentName, startedAt }) => {
       const mark = marks.get(id)
       const span = mark && spanOf(spans, mark)
       if (!locks(status) || !mark || !span) return []
-      return [{ id, prompt, status, agentName, startedAt, span, host: mark.host }]
+      return [{ id, prompt, result, status, agentName, startedAt, span, host: mark.host }]
     })
     .sort((a, b) => a.span.from - b.span.from)
 }

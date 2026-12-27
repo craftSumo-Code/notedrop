@@ -14,6 +14,8 @@ type Props = {
   /** Content of the row, which unfolds its detail when pressed. */
   renderRow: (request: AgentRequest) => React.ReactNode
   renderDetail: (request: AgentRequest) => React.ReactNode
+  /** Shows the details until each one is folded, instead of the other way around. */
+  startUnfolded?: boolean
   /** Always shown under the row. */
   renderBelow?: (request: AgentRequest) => React.ReactNode
 }
@@ -25,10 +27,11 @@ export default function NoteGroupList({
   onOpenNote,
   renderRow,
   renderDetail,
+  startUnfolded = false,
   renderBelow
 }: Props): React.JSX.Element {
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set())
-  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
+  const [switched, setSwitched] = useState<ReadonlySet<string>>(new Set())
 
   return (
     <ul className="flex flex-col gap-3.5">
@@ -74,7 +77,7 @@ export default function NoteGroupList({
               <ul className="pt-0.5">
                 {requests.map((request, i) => {
                   const last = i === requests.length - 1
-                  const expanded = unfolded.has(request.id)
+                  const expanded = switched.has(request.id) !== startUnfolded
 
                   return (
                     <li key={request.id} className="relative py-0.5 pl-[30px]">
@@ -90,7 +93,7 @@ export default function NoteGroupList({
                       <button
                         type="button"
                         aria-expanded={expanded}
-                        onClick={() => setUnfolded((ids) => toggled(ids, request.id))}
+                        onClick={() => setSwitched((ids) => toggled(ids, request.id))}
                         className="flex h-9 w-full items-center gap-3.5 rounded-lg px-3 text-left text-sm
                           hover:bg-row-hover focus-visible:outline-2 focus-visible:outline-focus"
                       >

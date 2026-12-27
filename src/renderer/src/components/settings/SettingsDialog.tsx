@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleHalfIcon, KeyIcon, XIcon } from '@phosphor-icons/react'
 import type { Icon } from '@phosphor-icons/react'
-import type { Agent, Theme } from '../../../../shared/types'
+import type { Agent, Settings, Theme } from '../../../../shared/types'
 import { iconBtn } from '../../lib/iconButton'
 import ApiSection from './ApiSection'
+import type { ApiActions } from './ApiSection'
 import ThemeSection from './ThemeSection'
 
 type SectionId = 'theme' | 'api'
@@ -13,8 +14,8 @@ const sections: { id: SectionId; label: string; icon: Icon }[] = [
   { id: 'api', label: 'API de Claude', icon: KeyIcon }
 ]
 
-type Props = {
-  theme: Theme
+type Props = ApiActions & {
+  settings: Settings
   agents: Agent[]
   /** Returns whether it was saved. */
   onChangeTheme: (theme: Theme) => Promise<boolean>
@@ -22,10 +23,11 @@ type Props = {
 }
 
 export default function SettingsDialog({
-  theme,
+  settings,
   agents,
   onChangeTheme,
-  onClose
+  onClose,
+  ...api
 }: Props): React.JSX.Element {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [section, setSection] = useState<SectionId>('theme')
@@ -88,9 +90,14 @@ export default function SettingsDialog({
           </nav>
           <div className="min-w-0 flex-1 overflow-y-auto px-6 py-5">
             {section === 'theme' ? (
-              <ThemeSection theme={theme} onChange={onChangeTheme} />
+              <ThemeSection theme={settings.theme} onChange={onChangeTheme} />
             ) : (
-              <ApiSection agents={agents} />
+              <ApiSection
+                agents={agents}
+                apiKey={settings.apiKey}
+                models={settings.models}
+                {...api}
+              />
             )}
           </div>
         </div>

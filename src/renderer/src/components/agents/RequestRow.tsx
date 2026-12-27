@@ -3,6 +3,8 @@ import Robot from './Robot'
 type Props = {
   number: number
   prompt: string
+  /** Why it couldn't be answered the last time it was sent. */
+  error: string | null
   onEdit: () => void
   onRemove: () => void
 }
@@ -10,7 +12,13 @@ type Props = {
 const action =
   'shrink-0 rounded px-1.5 py-1 text-xs text-fg hover:bg-row-hover focus-visible:outline-2 focus-visible:outline-focus'
 
-export default function RequestRow({ number, prompt, onEdit, onRemove }: Props): React.JSX.Element {
+export default function RequestRow({
+  number,
+  prompt,
+  error,
+  onEdit,
+  onRemove
+}: Props): React.JSX.Element {
   return (
     <div
       role="group"
@@ -35,6 +43,7 @@ export default function RequestRow({ number, prompt, onEdit, onRemove }: Props):
           Quitar
         </button>
       </span>
+      {error && <p className="basis-full pb-1 text-danger-fg">{error}</p>}
     </div>
   )
 }

@@ -33,7 +33,17 @@ function request(
   line = 1,
   id = original
 ): NoteRequest {
-  return { id, original, status, line, prompt: 'Resumí', agentName: 'Resumidor', startedAt: 0 }
+  return {
+    id,
+    original,
+    status,
+    line,
+    result: null,
+    error: null,
+    prompt: 'Resumí',
+    agentName: 'Resumidor',
+    startedAt: 0
+  }
 }
 
 function open(doc = TEXT, items = [request(LOCKED, 'working', 3)]): EditorState {

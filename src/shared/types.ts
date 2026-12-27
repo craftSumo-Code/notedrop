@@ -1,3 +1,5 @@
+import type { ModelChoices, ModelId } from './models'
+
 export type Tag = { id: string; name: string }
 
 export type Agent = {
@@ -20,6 +22,8 @@ export type AgentRequest = {
   original: string
   result: string | null
   status: RequestStatus
+  /** Why the agent couldn't answer the last time it was sent, for a draft. */
+  error: string | null
   startedAt: number | null
   durationMs: number | null
   finishedAt: number | null
@@ -89,7 +93,18 @@ export type Settings = {
   theme: Theme
   /** Name of the computer's user: the app has no accounts. */
   userName: string
+  apiKey: ApiKeyStatus
+  models: ModelChoices
 }
+
+/** `session`: this computer can't encrypt it, so it is only kept until the app closes. */
+export type ApiKeyStatus = 'none' | 'saved' | 'session'
+
+export type SaveKeyResult =
+  { ok: true; apiKey: ApiKeyStatus } | { ok: false; reason: 'rejected' | 'offline' | 'unknown' }
+
+/** A proposal that is now part of its note. */
+export type AcceptedRequest = { note: Note; request: AgentRequest }
 
 export type Api = {
   notes: {
@@ -132,6 +147,11 @@ export type Api = {
   settings: {
     get: () => Promise<Settings>
     setTheme: (theme: Theme) => Promise<void>
+    /** Checks the key with Claude and saves it only if it works. It can't be read back. */
+    saveApiKey: (key: string) => Promise<SaveKeyResult>
+    removeApiKey: () => Promise<void>
+    /** Gives those agents the model; returns every choice. */
+    setModel: (agentIds: string[], model: ModelId) => Promise<ModelChoices>
   }
   trash: {
     list: () => Promise<Note[]>
@@ -151,6 +171,10 @@ export type Api = {
     /** A string changes what was asked, which picks the agent again. */
     update: (id: string, changes: string | RequestChanges) => Promise<AgentRequest>
     remove: (id: string) => Promise<void>
+    /** Puts the proposal in the place of its paragraph; fails if the paragraph is gone. */
+    accept: (id: string) => Promise<AcceptedRequest>
+    /** Leaves the paragraph as it was. */
+    discard: (id: string) => Promise<AgentRequest>
     /** Sends every draft to its agent and returns them, now working. */
     sendAll: () => Promise<AgentRequest[]>
     /** Returns the ones that were working, now drafts again. */

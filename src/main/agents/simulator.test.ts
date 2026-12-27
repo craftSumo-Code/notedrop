@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { createSimulator, delayFactor } from './simulator'
 
 const propose = (agentName: string, text: string): Promise<string> =>
-  createSimulator().propose({ agentName, prompt: 'Pedido', text, instructions: '' })
+  createSimulator().propose(
+    { agentId: null, agentName, prompt: 'Pedido', text, instructions: '' },
+    new AbortController().signal
+  )
 
 describe('simulador de agentes', () => {
   it.each([

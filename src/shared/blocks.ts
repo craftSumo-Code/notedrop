@@ -52,3 +52,31 @@ export function splitBlocks(text: string): Block[] {
 export function blockAt(blocks: Block[], line: number): Block | undefined {
   return blocks.find((block) => line >= block.line && line < block.line + block.lines.length)
 }
+
+export type Proposal = { line: number; original: string; result: string }
+
+/** The text with the proposal in it, where the paragraph was and how many lines it grew. */
+export type AppliedProposal = { text: string; line: number; growth: number }
+
+/**
+ * Puts a proposal in the place of its paragraph: the one with the text that was sent, the closest
+ * to the saved line. Null if that text is no longer in the note.
+ */
+export function applyProposal(
+  text: string,
+  { line, original, result }: Proposal
+): AppliedProposal | null {
+  const [block] = splitBlocks(text)
+    .filter((candidate) => candidate.text === original)
+    .sort((a, b) => Math.abs(a.line - line) - Math.abs(b.line - line))
+  if (!block) return null
+
+  const lines = text.split('\n')
+  const proposed = result.split('\n')
+  lines.splice(block.line - 1, block.lines.length, ...proposed)
+  return {
+    text: lines.join('\n'),
+    line: block.line,
+    growth: proposed.length - block.lines.length
+  }
+}

@@ -5,9 +5,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type Database from 'better-sqlite3'
 import { openDatabase } from './index'
 import { listAgents } from './agents'
-import { emptyTrash, listNotes, restoreNote, trashNote } from './notes'
+import type { AgentRequest } from '../../shared/types'
+import { emptyTrash, getNote, listNotes, restoreNote, trashNote, updateNote } from './notes'
 import {
+  acceptRequest,
   createRequest,
+  discardRequest,
   finishRequest,
   listRequests,
   removeRequest,
@@ -61,6 +64,7 @@ describe('pedidos', () => {
       line: 3,
       original: '  Un párrafo\ncon dos líneas',
       result: null,
+      error: null,
       status: 'draft',
       startedAt: null,
       durationMs: null,
@@ -303,6 +307,65 @@ describe('pedidos', () => {
     expect(listRequests(db)).toEqual([request])
   })
 
+  it('cambiar lo que se pide olvida el error; mover el párrafo no', () => {
+    const { id } = createRequest(db, note, 1, 'Uno', 'Resumí', NOW)
+    sendDrafts(db, durationOf)
+    returnToDraft(db, id, 'Sin conexión')
+
+    expect(updateRequest(db, id, { line: 3 }).error).toBe('Sin conexión')
+    expect(updateRequest(db, id, { prompt: 'Corregí' }).error).toBeNull()
+  })
+
+  /** Three paragraphs, each with a proposal of two lines more. */
+  const proposals = (): AgentRequest[] => {
+    updateNote(db, note, { title: 'Plan', body: 'Uno\n\nDos\n\nTres' }, NOW)
+    createRequest(db, note, 1, 'Uno', 'Resumí', NOW)
+    createRequest(db, note, 3, 'Dos', 'Resumí', NOW)
+    createRequest(db, note, 5, 'Tres', 'Resumí', NOW)
+    return sendDrafts(db, durationOf, NOW).map(({ id, original }) =>
+      finishRequest(db, id, `${original}\n- a\n- b`, original, NOW)!
+    )
+  }
+
+  it('aceptar pone la propuesta en la nota y corre las líneas de los que siguen', () => {
+    const [first, second, third] = proposals()
+
+    const accepted = acceptRequest(db, second.id, NOW + 100)
+
+    expect(accepted.note).toMatchObject({
+      title: 'Plan',
+      body: 'Uno\n\nDos\n- a\n- b\n\nTres',
+      updatedAt: NOW + 100
+    })
+    expect(accepted.request).toEqual({ ...second, status: 'accepted', updatedAt: NOW + 100 })
+    expect(listRequests(db).map((r) => [r.id, r.status, r.line])).toEqual([
+      [first.id, 'review', 1],
+      [second.id, 'accepted', 3],
+      [third.id, 'review', 7]
+    ])
+    expect(() => acceptRequest(db, second.id)).toThrow('no está para revisar')
+  })
+
+  it('descartar no toca la nota', () => {
+    const [first] = proposals()
+
+    expect(discardRequest(db, first.id, NOW + 100)).toMatchObject({ status: 'discarded' })
+    expect(getNote(db, note)?.body).toBe('Uno\n\nDos\n\nTres')
+    expect(() => discardRequest(db, first.id)).toThrow('no está para revisar')
+  })
+
+  it('si no se puede aplicar, la propuesta sigue para revisar', () => {
+    const [first, second] = proposals()
+    updateNote(db, note, { title: 'Plan', body: 'Otro\n\nDos' })
+    expect(() => acceptRequest(db, first.id)).toThrow('El párrafo cambió')
+
+    trashNote(db, note)
+    expect(() => acceptRequest(db, second.id)).toThrow('papelera')
+
+    expect(listRequests(db).map((r) => r.status)).toEqual(['review', 'review', 'review'])
+    expect(getNote(db, note)?.body).toBe('Otro\n\nDos')
+  })
+
   it('al cerrar guarda dónde quedó cada pedido y sigue si uno ya no está', () => {
     const moved = createRequest(db, note, 1, 'Uno', 'Resumí', NOW)
     const removed = createRequest(db, note, 3, 'Dos', 'Corregí', NOW + 1)
@@ -335,6 +398,19 @@ describe('pedidos en una base que ya existe', () => {
 
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('agrega el motivo del error a una tabla que no lo tenía', () => {
+    const old = openDatabase(path, NOW)
+    const request = createRequest(old, noteId(old, 'Checklist de deploy'), 1, 'Uno', 'Resumí')
+    old.exec('ALTER TABLE requests DROP COLUMN error')
+    old.close()
+
+    const db = openDatabase(path, NOW)
+    const requests = listRequests(db)
+    db.close()
+
+    expect(requests).toEqual([request])
   })
 
   it('crea la tabla al abrir y guarda los pedidos entre aperturas', () => {

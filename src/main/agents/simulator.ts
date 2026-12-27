@@ -1,16 +1,22 @@
 /** What an agent gets to resolve a request. */
 export type AgentJob = {
+  /** Null for General, which isn't a stored agent. */
+  agentId: string | null
   agentName: string
   prompt: string
   text: string
   instructions: string
 }
 
-/** What resolves the requests: today a simulation without AI, replaceable by a real one. */
+/** A failure explained for whoever asked: its message is shown next to the request. */
+export class AgentError extends Error {}
+
+/** What resolves the requests: Claude or, without an API key, a simulation without AI. */
 export type AgentEngine = {
   /** How long the agent is expected to take, in milliseconds. */
   durationOf: (agentName: string) => number
-  propose: (job: AgentJob) => Promise<string>
+  /** `signal` tells when the answer is no longer wanted. */
+  propose: (job: AgentJob, signal: AbortSignal) => Promise<string>
 }
 
 type Skill = { delay: number; propose: (text: string) => string }

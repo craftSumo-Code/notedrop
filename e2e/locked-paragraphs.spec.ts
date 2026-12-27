@@ -271,8 +271,8 @@ test('para revisar sigue bloqueado, sin barra y con su aviso en la lista', async
     await send(page)
 
     await expect(review(page)).toHaveText([
-      'Corregí la ortografíalisto para revisar',
-      'Resumí estolisto para revisar'
+      /^Corregí la ortografíalisto para revisar/,
+      /^Resumí estolisto para revisar/
     ])
     await expect(review(page).first().locator('[data-robot]')).toHaveCount(0)
     await expect(working(page)).toHaveCount(0)

@@ -2,7 +2,12 @@ import type Database from 'better-sqlite3'
 import type { AgentRequest } from '../../shared/types'
 import { listAgents } from '../db/agents'
 import { finishRequest, returnToDraft, sendDrafts, stopRequests } from '../db/requests'
+import { AgentError } from './simulator'
 import type { AgentEngine, AgentJob } from './simulator'
+
+const UNKNOWN_ERROR = 'El agente no pudo responder. Probá de nuevo.'
+
+type Run = { timer: ReturnType<typeof setTimeout>; abort: AbortController }
 
 export type AgentRunner = {
   /** Sends every draft to its agent; all of them work at once. */
@@ -15,45 +20,58 @@ export type AgentRunner = {
 
 export function createRunner(
   db: Database.Database,
-  engine: AgentEngine,
+  /** Asked on every send, so what is under way keeps the engine it started with. */
+  pickEngine: () => AgentEngine,
   onChanged: (requests: AgentRequest[]) => void
 ): AgentRunner {
-  const running = new Map<string, ReturnType<typeof setTimeout>>()
+  const running = new Map<string, Run>()
 
   // Nobody is working yet: what a closed app left as working goes back to draft
   stopRequests(db)
 
-  const start = ({ id, durationMs }: AgentRequest, job: AgentJob): void => {
+  const start = (engine: AgentEngine, { id, durationMs }: AgentRequest, job: AgentJob): void => {
+    const abort = new AbortController()
     const timer = setTimeout(async () => {
       let proposal: string | null = null
+      let reason = UNKNOWN_ERROR
       try {
-        proposal = await engine.propose(job)
+        proposal = await engine.propose(job, abort.signal)
       } catch (error) {
+        // Stopping makes the call fail: nothing went wrong
+        if (abort.signal.aborted) return
+        if (error instanceof AgentError) reason = error.message
         console.error(`El agente ${job.agentName} falló con el pedido ${id}`, error)
       }
       // Stopped while the proposal was being made
-      if (running.get(id) !== timer) return
+      if (abort.signal.aborted) return
       running.delete(id)
 
       const changed =
-        proposal === null ? returnToDraft(db, id) : finishRequest(db, id, proposal, job.text)
+        proposal === null
+          ? returnToDraft(db, id, reason)
+          : finishRequest(db, id, proposal, job.text)
       // None if the request was deleted meanwhile
       if (changed) onChanged([changed])
     }, durationMs ?? 0)
-    running.set(id, timer)
+    running.set(id, { timer, abort })
   }
 
   const cancelAll = (): void => {
-    running.forEach(clearTimeout)
+    for (const { timer, abort } of running.values()) {
+      clearTimeout(timer)
+      abort.abort()
+    }
     running.clear()
   }
 
   return {
     sendAll: () => {
+      const engine = pickEngine()
       const instructions = new Map(listAgents(db).map((agent) => [agent.id, agent.instructions]))
       const sent = sendDrafts(db, engine.durationOf)
       for (const request of sent) {
-        start(request, {
+        start(engine, request, {
+          agentId: request.agentId,
           agentName: request.agentName,
           prompt: request.prompt,
           text: request.original,

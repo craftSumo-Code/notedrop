@@ -28,6 +28,7 @@ import { formatDate } from '../lib/formatDate'
 import Preview from './Preview'
 import Tooltip from './Tooltip'
 import MarkdownEditor from './MarkdownEditor'
+import type { MarkdownEditorHandle } from './MarkdownEditor'
 import DraftsBar from './agents/DraftsBar'
 import WorkingBar from './agents/WorkingBar'
 import { countWorking, draftSummary } from '../lib/agentViews'
@@ -112,6 +113,7 @@ function Menu({ items, selectedId, onPick, onClose }: MenuProps): React.JSX.Elem
 }
 
 type Props = NavProps & {
+  textRef: React.Ref<MarkdownEditorHandle>
   note: Note | undefined
   view: ViewMode
   onViewChange: (view: ViewMode) => void
@@ -127,6 +129,8 @@ type Props = NavProps & {
   onCreateRequest: (noteId: string, line: number, original: string, prompt: string) => Promise<void>
   onUpdateRequest: (id: string, prompt: string) => Promise<void>
   onRemoveRequest: (id: string) => Promise<void>
+  onAcceptRequest: (id: string) => Promise<void>
+  onDiscardRequest: (id: string) => Promise<void>
   onViewDrafts: () => void
   onSendAll: () => void
   onStopAll: () => Promise<void>
@@ -144,6 +148,7 @@ type Props = NavProps & {
 }
 
 export default function Editor({
+  textRef,
   note,
   view,
   onViewChange,
@@ -156,6 +161,8 @@ export default function Editor({
   onCreateRequest,
   onUpdateRequest,
   onRemoveRequest,
+  onAcceptRequest,
+  onDiscardRequest,
   onViewDrafts,
   onSendAll,
   onStopAll,
@@ -409,6 +416,7 @@ export default function Editor({
           {view !== 'preview' && (
             <MarkdownEditor
               key={`body-${note.id}`}
+              ref={textRef}
               defaultValue={note.body}
               onChange={(body, marks) => onChange({ body }, marks)}
               requests={{
@@ -417,7 +425,9 @@ export default function Editor({
                 onCreate: (line, original, prompt) =>
                   onCreateRequest(note.id, line, original, prompt),
                 onUpdate: onUpdateRequest,
-                onRemove: onRemoveRequest
+                onRemove: onRemoveRequest,
+                onAccept: onAcceptRequest,
+                onDiscard: onDiscardRequest
               }}
             />
           )}
