@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Sidebar from './components/Sidebar'
+import SidebarFooter from './components/SidebarFooter'
+import SettingsDialog from './components/settings/SettingsDialog'
 import NoteList from './components/NoteList'
 import Editor from './components/Editor'
 import type { ViewMode } from './components/Editor'
@@ -33,7 +35,9 @@ import type {
   NoteChanges,
   NoteStatus,
   Notebook,
-  Tag
+  Settings,
+  Tag,
+  Theme
 } from '../../shared/types'
 import { statusFromKey, statusLabels } from './lib/status'
 import { TEMPLATES_VIEW } from './lib/templates'
@@ -183,6 +187,8 @@ function App(): React.JSX.Element {
   const [tags, setTags] = useState<Tag[]>([])
   const [agents, setAgents] = useState<Agent[]>([])
   const [requests, setRequests] = useState<AgentRequest[]>([])
+  const [settings, setSettings] = useState<Settings>({ theme: 'system', userName: '' })
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [viewMode, setViewMode] = useState<ViewMode>('editor')
   const [selected, setSelected] = useState('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -297,6 +303,15 @@ function App(): React.JSX.Element {
       }
     }
     load()
+  }, [])
+
+  useEffect(() => {
+    window.api.settings
+      .get()
+      .then(setSettings)
+      .catch(() => {
+        // The notes work without them
+      })
   }, [])
 
   useEffect(
@@ -835,6 +850,18 @@ function App(): React.JSX.Element {
     }
   }
 
+  const handleChangeTheme = async (theme: Theme): Promise<boolean> => {
+    const previous = settings.theme
+    setSettings((current) => ({ ...current, theme }))
+    try {
+      await window.api.settings.setTheme(theme)
+      return true
+    } catch {
+      setSettings((current) => ({ ...current, theme: previous }))
+      return false
+    }
+  }
+
   const navigation = {
     canBack,
     canForward,
@@ -853,6 +880,14 @@ function App(): React.JSX.Element {
 
   return (
     <div className="flex h-full">
+      {settingsOpen && (
+        <SettingsDialog
+          theme={settings.theme}
+          agents={agents}
+          onChangeTheme={handleChangeTheme}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
       {sidebarVisible && !expanded && (
         <aside
           style={{ width: sidebarWidth }}
@@ -886,6 +921,10 @@ function App(): React.JSX.Element {
               }
             />
           </div>
+          <SidebarFooter
+            userName={settings.userName}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
         </aside>
       )}
 

@@ -14,7 +14,7 @@ Aplicación de escritorio para tomar notas en Markdown. Las notas se guardan en 
 - **Búsqueda** por título y contenido, y orden configurable de la lista.
 - **Progreso de tareas** visible en la lista de notas.
 - **Agentes** (en desarrollo): pedí algo sobre un párrafo y envialo. Por ahora las respuestas son simuladas, sin IA.
-- **Tema claro y oscuro**, según el del sistema.
+- **Tema claro y oscuro**, según el del sistema o el que elijas en **Configuración**, el engranaje al pie del sidebar.
 - **Papelera**, con opción de restaurar.
 - **Exportar** una nota como archivo `.md`.
 
