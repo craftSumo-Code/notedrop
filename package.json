@@ -1,6 +1,6 @@
 {
   "name": "notedrop",
-  "version": "1.1.0",
+  "version": "0.1.0",
   "description": "Notas en Markdown, organizadas en notebooks y etiquetas, guardadas en tu computadora",
   "main": "./out/main/index.js",
   "author": "craftSumo-Code",

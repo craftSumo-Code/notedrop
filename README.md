@@ -52,7 +52,7 @@ Al abrirse, y cada 6 horas mientras está abierta, la app instalada busca en Rel
 - **Windows:** la descarga y ofrece **Reiniciar y actualizar**. Si no lo hacés, se instala al cerrar la app.
 - **macOS:** avisa y abre la descarga. Hay que cerrar la app y reemplazarla en Aplicaciones, porque macOS solo deja actualizarse solas a las apps firmadas.
 
-Las notas se conservan. La versión instalada se ve en **Configuración**. Las versiones anteriores a la 1.1.0 no buscan actualizaciones: hay que instalar la nueva a mano.
+Las notas se conservan. La versión instalada se ve en **Configuración**. La primera versión publicada es la 0.1.0. Las copias de prueba con número 1.0.0 son anteriores y no buscan actualizaciones: hay que instalar la 0.1.0 encima, a mano.
 
 ## Desarrollo
 
@@ -84,7 +84,7 @@ GitHub Actions corre el lint, los tipos y las dos suites de pruebas en cada pull
 
 ## Publicar una versión
 
-1. Subí `version` en `package.json` (por ejemplo, de `1.1.0` a `1.2.0`) y llevá el cambio a `master`.
+1. Subí `version` en `package.json` (por ejemplo, de `0.1.0` a `0.2.0`) y llevá el cambio a `master`.
 2. GitHub corre las pruebas, genera los instaladores, los instala y abre en Windows y Mac, y en Windows comprueba que una versión anterior se actualice sola. Si todo pasa, deja la versión como **borrador** en [Releases](https://github.com/craftSumo-Code/notedrop/releases). Las apps instaladas todavía no la ven.
 3. Descargá el instalador del borrador y probalo: que abra, que **Configuración** muestre el número nuevo, que tus notas sigan ahí y que lo nuevo funcione. Hacé antes una [copia de las notas](#dónde-están-las-notas).
 4. Editá el borrador, revisá el texto y presioná **Publish release**. A partir de ahí las apps instaladas la ofrecen.
