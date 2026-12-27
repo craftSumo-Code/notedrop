@@ -70,6 +70,9 @@ jobs:
     needs: version
     if: needs.version.outputs.construir == 'true'
     runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      actions: read
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -118,6 +121,18 @@ jobs:
           $setup = Get-Item dist/*-setup.exe
           Start-Process $setup.FullName -ArgumentList '/S' -Wait
           node .github/scripts/probar-instalada.mjs "$env:LOCALAPPDATA\Programs\notedrop\notedrop.exe"
+
+      - name: Temporal, instalar sobre la 1.0.0 (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18000869476/zip" > "$RUNNER_TEMP/bajado"
+          cd "$RUNNER_TEMP"
+          if [ "$(head -c 2 bajado)" = MZ ]; then mv bajado vieja.exe; else unzip -p bajado > vieja.exe; fi
+          cd "$GITHUB_WORKSPACE"
+          node .github/scripts/temporal-1.0.0.mjs "$(cygpath -w "$RUNNER_TEMP/vieja.exe")" "$(cygpath -w "$PWD/dist/notedrop-0.1.0-windows-setup.exe")"
 
       - name: Actualizar desde la versión anterior (Windows)
         if: runner.os == 'Windows'
