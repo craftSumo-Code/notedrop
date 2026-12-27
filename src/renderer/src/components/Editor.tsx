@@ -117,6 +117,8 @@ type Props = NavProps & {
   note: Note | undefined
   view: ViewMode
   onViewChange: (view: ViewMode) => void
+  /** There are no notes at all, not even in the trash. */
+  noNotes: boolean
   notebooks: Notebook[]
   tags: Tag[]
   requests: AgentRequest[]
@@ -150,6 +152,7 @@ type Props = NavProps & {
 export default function Editor({
   textRef,
   note,
+  noNotes,
   view,
   onViewChange,
   notebooks,
@@ -185,7 +188,11 @@ export default function Editor({
   const [menu, setMenu] = useState<{ noteId: string; kind: MenuKind } | null>(null)
 
   if (!note) {
-    return <div className="flex h-full items-center justify-center text-faint">Elegí una nota</div>
+    return (
+      <div className="flex h-full items-center justify-center text-faint">
+        {noNotes ? 'No hay notas. Creá una con el botón Nueva nota.' : 'Elegí una nota'}
+      </div>
+    )
   }
 
   const openMenu = menu && menu.noteId === note.id ? menu.kind : null

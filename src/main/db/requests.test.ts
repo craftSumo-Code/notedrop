@@ -40,7 +40,7 @@ describe('pedidos', () => {
   let note: string
 
   beforeEach(() => {
-    db = openDatabase(':memory:', NOW)
+    db = openDatabase(':memory:', NOW, true)
     note = noteId(db, 'Checklist de deploy')
   })
 
@@ -401,7 +401,7 @@ describe('pedidos en una base que ya existe', () => {
   })
 
   it('agrega el motivo del error a una tabla que no lo tenía', () => {
-    const old = openDatabase(path, NOW)
+    const old = openDatabase(path, NOW, true)
     const request = createRequest(old, noteId(old, 'Checklist de deploy'), 1, 'Uno', 'Resumí')
     old.exec('ALTER TABLE requests DROP COLUMN error')
     old.close()
@@ -414,7 +414,7 @@ describe('pedidos en una base que ya existe', () => {
   })
 
   it('crea la tabla al abrir y guarda los pedidos entre aperturas', () => {
-    const old = openDatabase(path, NOW)
+    const old = openDatabase(path, NOW, true)
     old.exec('DROP TABLE requests')
     old.close()
 

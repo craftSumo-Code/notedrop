@@ -198,7 +198,7 @@ app.whenReady().then(() => {
   })
 
   const dbPath = process.env['NOTEDROP_DB'] || join(app.getPath('userData'), 'notedrop.db')
-  const db = openDatabase(dbPath)
+  const db = openDatabase(dbPath, Date.now(), process.env['NOTEDROP_SAMPLES'] === '1')
   nativeTheme.themeSource = getTheme(db)
   const simulator = createSimulator(delayFactor(process.env['NOTEDROP_AGENT_DELAY_FACTOR']))
   const apiKey = createKeyStore(join(app.getPath('userData'), 'claude-api-key'), systemCipher)
