@@ -124,6 +124,12 @@ test('el + aparece solo al seleccionar texto', async () => {
     await page.mouse.up()
     await expectPlusBeside(page, line(page, 'Última línea'))
 
+    // It can be hit a bit outside of what shows
+    const shown = (await plus(page).boundingBox())!
+    await page.mouse.click(shown.x - 4, shown.y - 2)
+    await expect(field(page)).toBeFocused()
+    await page.keyboard.press('Escape')
+
     await selectLine(line(page, '## Plan'))
     await expectPlusBeside(page, line(page, '## Plan'))
 
@@ -447,6 +453,15 @@ test('el + queda a la vista aunque la selección no entre en el editor', async (
     await expectInSight()
     await scroller.evaluate((el) => el.scrollTo(0, 3000))
     await expectInSight()
+
+    // Also when only the last pixels of a line are left at the top
+    for (let top = 3001; top <= 3042; top++) {
+      await scroller.evaluate(async (el, y) => {
+        el.scrollTo(0, y)
+        for (let i = 0; i < 3; i++) await new Promise((done) => requestAnimationFrame(done))
+      }, top)
+      expect(await plus(page).count(), `scroll ${top}`).toBe(1)
+    }
 
     // It asks about a paragraph in sight, not about the first of the note
     await plus(page).click()

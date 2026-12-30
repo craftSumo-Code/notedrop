@@ -451,8 +451,9 @@ function createButton(): HTMLButtonElement {
   const button = document.createElement('button')
   button.type = 'button'
   button.setAttribute('aria-label', 'Pedir algo sobre este párrafo')
+  // The "before" makes it easier to hit: 24px each way, over the line numbers too (z-index 200)
   button.className =
-    'absolute z-10 flex size-4 cursor-pointer items-center justify-center rounded text-muted hover:bg-agent-500 hover:text-agent-500-fg focus-visible:outline-2 focus-visible:outline-focus'
+    'absolute z-201 flex size-4 cursor-pointer items-center justify-center rounded text-muted before:absolute before:-inset-y-1 before:-left-1.5 before:-right-0.5 hover:bg-agent-500 hover:text-agent-500-fg focus-visible:outline-2 focus-visible:outline-focus'
   button.innerHTML =
     '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>'
   return button
@@ -668,19 +669,19 @@ const selectionButton = ViewPlugin.fromClass(
       // Of a selection taller than the editor, the first paragraph in sight
       const { scrollTop, clientHeight } = scrollDOM
       const seen = scrollTop - contentDOM.offsetTop
-      const selected = selectedTexts(state).find(
-        ({ from, to }) =>
-          view.lineBlockAt(to).bottom > seen && view.lineBlockAt(from).top < seen + clientHeight
-      )
+      const box = scrollDOM.getBoundingClientRect()
+      const selected = selectedTexts(state).find(({ from, to }) => {
+        if (view.lineBlockAt(to).bottom <= seen) return false
+        if (view.lineBlockAt(from).top >= seen + clientHeight) return false
+        // What is far from the view is not drawn and has no coordinates
+        const end = view.coordsAtPos(to, -1)
+        const start = view.coordsAtPos(from, 1)
+        return (!end || end.bottom > box.top) && (!start || start.top < box.bottom)
+      })
       if (!selected) return null
 
-      // What is far from the view is not drawn and has no coordinates
-      const start = view.coordsAtPos(selected.from, 1)
-      const end = view.coordsAtPos(selected.to, -1)
-      const box = scrollDOM.getBoundingClientRect()
-      if ((end && end.bottom <= box.top) || (start && start.top >= box.bottom)) return null
-
       // Beside the first selected row, in the space before the text so that it covers none
+      const start = view.coordsAtPos(selected.from, 1)
       const middle = start ? (start.top + start.bottom) / 2 - box.top : 0
       const top = Math.max(0, Math.min(middle - BUTTON_SIZE / 2, clientHeight - BUTTON_SIZE))
       return {
