@@ -3,7 +3,7 @@ export type ListEdit = { text: string; caret: number }
 // indent, number + delimiter, bullet, separator
 export const ITEM = /^([ \t]*)(?:(\d+)([.)])|([-*+]))([ \t]+)/
 // The checkbox of a task, at the start of its item
-const CHECKBOX = /^\[[ xX]\](?:[ \t]+|$)/
+const CHECKBOX = /^\[[ xX]\](?=[ \t]|$)/
 
 function renumber(lines: string[], indent: string, from: number): string[] {
   let next = from

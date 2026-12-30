@@ -47,6 +47,7 @@ describe('continueList', () => {
 
   it('Enter en una tarea vacía sale de la lista', () => {
     expect(continueList('- [ ] uno\n- [ ] ', 16)).toEqual({ text: '- [ ] uno\n', caret: 10 })
+    expect(continueList('- [ ] ', 5)).toEqual({ text: '', caret: 0 })
     expect(continueList('- [ ]', 5)).toEqual({ text: '', caret: 0 })
   })
 

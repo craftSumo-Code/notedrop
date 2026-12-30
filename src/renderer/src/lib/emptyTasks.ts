@@ -3,15 +3,25 @@ type MarkdownNode = {
   value?: string
   checked?: boolean | null
   children?: MarkdownNode[]
+  position?: { start: { offset?: number }; end: { offset?: number } }
 }
 
 const EMPTY_TASK = /^\[([ xX])\]$/
 
+/** Whether the text is written as it reads, without escaped brackets. */
+function isLiteral({ value, position }: MarkdownNode): boolean {
+  const { start, end } = position ?? {}
+  return (end?.offset ?? 0) - (start?.offset ?? 0) === value?.length
+}
+
 function draw(node: MarkdownNode): void {
   const [paragraph] = node.children ?? []
-  if (node.type === 'listItem' && paragraph?.type === 'paragraph') {
+  // With a checkbox already found by GFM, the brackets left are its text
+  const isPlain = node.type === 'listItem' && typeof node.checked !== 'boolean'
+  if (isPlain && paragraph?.type === 'paragraph') {
     const [text, ...others] = paragraph.children ?? []
-    const found = others.length === 0 && text?.type === 'text' && EMPTY_TASK.exec(text.value ?? '')
+    const isAlone = others.length === 0 && text?.type === 'text' && isLiteral(text)
+    const found = isAlone && EMPTY_TASK.exec(text.value ?? '')
     if (found) {
       node.checked = found[1] !== ' '
       paragraph.children = []
