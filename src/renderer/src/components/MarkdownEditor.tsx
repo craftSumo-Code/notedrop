@@ -49,6 +49,7 @@ import type { DraftRow, LockedRow, NoteRequest, OpenBox } from './agents/paragra
 type Slash = { start: number; query: string; active: number; top: number; left: number }
 
 export type MarkdownEditorHandle = {
+  focus: () => void
   /**
    * Swaps in the text made from the one on screen, without rebuilding the editor: the caret stays
    * put and it can be undone.
@@ -234,6 +235,7 @@ export default function MarkdownEditor({
   useImperativeHandle(
     ref,
     () => ({
+      focus: () => viewRef.current?.focus(),
       replaceText: (change) => {
         const view = viewRef.current
         view?.dispatch(replaceText(view.state, change(view.state.doc.toString())))

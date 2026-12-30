@@ -13,11 +13,14 @@ export function searchByName<T extends { name: string }>(items: T[], query: stri
   return items.filter((item) => fold(item.name).includes(needle))
 }
 
-export function searchNotes(notes: Note[], query: string): Note[] {
+/** Notes that match, plus the one with id `keep` even if it doesn't. */
+export function searchNotes(notes: Note[], query: string, keep: string | null = null): Note[] {
   const needle = fold(query.trim())
   if (!needle) {
     return notes
   }
 
-  return notes.filter((n) => fold(n.title).includes(needle) || fold(n.body).includes(needle))
+  return notes.filter(
+    (n) => n.id === keep || fold(n.title).includes(needle) || fold(n.body).includes(needle)
+  )
 }

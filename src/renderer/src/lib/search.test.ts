@@ -50,6 +50,13 @@ describe('searchNotes', () => {
     expect(searchNotes(notes, 'zzz')).toEqual([])
   })
 
+  it('deja la nota pedida aunque no coincida', () => {
+    expect(titles(searchNotes(notes, 'crdt', 'Checklist de deploy'))).toEqual([
+      'Checklist de deploy',
+      'Lecturas pendientes'
+    ])
+  })
+
   it('ignora los espacios de los extremos y mantiene el orden', () => {
     const found = searchNotes(notes, '  de  ')
 

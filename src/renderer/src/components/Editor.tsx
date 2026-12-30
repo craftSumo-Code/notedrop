@@ -113,7 +113,8 @@ function Menu({ items, selectedId, onPick, onClose }: MenuProps): React.JSX.Elem
 }
 
 type Props = NavProps & {
-  textRef: React.Ref<MarkdownEditorHandle>
+  titleRef: React.Ref<HTMLInputElement>
+  textRef: React.RefObject<MarkdownEditorHandle | null>
   note: Note | undefined
   view: ViewMode
   onViewChange: (view: ViewMode) => void
@@ -150,6 +151,7 @@ type Props = NavProps & {
 }
 
 export default function Editor({
+  titleRef,
   textRef,
   note,
   noNotes,
@@ -316,13 +318,20 @@ export default function Editor({
       <div className="flex flex-1 flex-col overflow-y-auto px-3 pb-6">
         <input
           key={`title-${note.id}`}
+          ref={titleRef}
           defaultValue={note.title}
           aria-label="Título"
           placeholder="Sin título"
           onChange={(e) => onChange({ title: e.target.value })}
-          className="w-full bg-transparent text-xl text-fg outline-none"
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+            e.preventDefault()
+            textRef.current?.focus()
+          }}
+          // The padding is room to click: right above, the toolbar drags the window
+          className="w-full shrink-0 bg-transparent py-2 text-xl text-fg outline-none"
         />
-        <div className="mt-2 mb-3 flex items-center gap-2.5 text-xs text-faint">
+        <div className="mb-3 flex items-center gap-2.5 text-xs text-faint">
           <div className="relative flex min-w-0">
             <button
               title="Cambiar notebook"
