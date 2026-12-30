@@ -51,6 +51,18 @@ body {
   -webkit-app-region: no-drag;
 }
 
+/* Hint of the empty note */
+.cm-editor .cm-placeholder {
+  color: var(--color-muted);
+}
+
+.cm-editor .cm-hint-key {
+  padding: 1px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  color: var(--color-fg);
+}
+
 /* Paragraph being asked about. The selectors outrank the line rules of the editor theme */
 .cm-editor .cm-line.cm-request-line {
   margin: 0 -14px;

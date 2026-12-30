@@ -1,7 +1,14 @@
 import type { Locator } from '@playwright/test'
 
+/** The text of the note, without the hint shown while it is empty. */
 export async function editorText(editor: Locator): Promise<string> {
-  const lines = await editor.locator('.cm-line').allTextContents()
+  const lines = await editor.locator('.cm-line').evaluateAll((elements) =>
+    elements.map((element) => {
+      const line = element.cloneNode(true) as Element
+      line.querySelector('.cm-placeholder')?.remove()
+      return line.textContent
+    })
+  )
   return lines.join('\n')
 }
 
