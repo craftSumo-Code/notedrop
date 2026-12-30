@@ -20,6 +20,7 @@ import type { Extension } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
 import { textareaKeymap } from '../lib/editorKeys'
 import { doneTasks } from '../lib/doneTasks'
+import { emptyHint } from '../lib/emptyHint'
 import { externalChange, replaceText, textChange } from '../lib/editorText'
 import { continueList } from '../lib/lists'
 import { applyCommand, filterCommands, slashQuery } from '../lib/slash'
@@ -331,6 +332,7 @@ export default function MarkdownEditor({
             spellcheck: 'true',
             autocorrect: 'on'
           }),
+          emptyHint,
           menuAttributes.of(menuState(undefined)),
           paragraphRequests,
           doneTasks,
