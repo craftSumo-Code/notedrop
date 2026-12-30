@@ -4,12 +4,13 @@ import { anotarRevision, pedirNuevaRevision, unirRevisados } from './robot.mjs'
 
 const context = { repo: { owner: 'org', repo: 'notedrop' } }
 const core = { info: () => undefined, warning: () => undefined, setFailed: () => undefined }
-const REVISADO = { context: 'Revisión del PR', state: 'success' }
+const REVISADO = { context: 'Revisión del PR', state: 'success', description: 'master' }
 
 const pr = (cambios = {}) => ({
   number: 1,
   draft: false,
   labels: [{ name: 'revisado' }],
+  base: { ref: 'master' },
   head: { sha: 'abc', repo: { full_name: 'org/notedrop' } },
   ...cambios
 })
@@ -17,6 +18,7 @@ const deFork = pr({ head: { sha: 'abc', repo: { full_name: 'otro/notedrop' } } }
 
 const corrida = (conclusion, cambios = {}) => ({
   path: '.github/workflows/ci.yml',
+  head_repository: { full_name: 'org/notedrop' },
   status: 'completed',
   conclusion,
   created_at: '2026-01-01T00:00:00Z',
@@ -128,6 +130,18 @@ const quedanAfuera = {
   'sin pruebas': { corridas: [] },
   'con la última corrida en rojo': {
     corridas: [corrida('success'), corrida('failure', { created_at: '2026-01-02T00:00:00Z' })]
+  },
+  'en rojo, aunque un fork tenga el mismo commit en verde': {
+    corridas: [
+      corrida('failure'),
+      corrida('success', {
+        head_repository: { full_name: 'otro/notedrop' },
+        created_at: '2026-01-02T00:00:00Z'
+      })
+    ]
+  },
+  'revisado para otra rama de destino': {
+    estados: { abc: [{ ...REVISADO, description: 'otra' }] }
   },
   'con los instaladores en rojo': { corridas: [corrida('success'), instaladores('failure')] },
   'con los instaladores en curso': {

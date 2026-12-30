@@ -15,7 +15,14 @@ const anotar = ({ github, repo, pr, ...estado }) =>
 export async function anotarRevision({ github, context }) {
   const pr = context.payload.pull_request
   if (!esPropio(pr, context.repo)) return
-  await anotar({ github, repo: context.repo, pr, state: 'success', context: REVISION })
+  await anotar({
+    github,
+    repo: context.repo,
+    pr,
+    state: 'success',
+    context: REVISION,
+    description: pr.base.ref // la revisión vale para esta rama de destino
+  })
 }
 
 async function motivoSinRevision({ github, repo, sha }) {
@@ -24,9 +31,11 @@ async function motivoSinRevision({ github, repo, sha }) {
     ref: sha,
     per_page: 100
   })
-  const estado = (nombre) => data.statuses.find(({ context }) => context === nombre)?.state
+  const estado = (nombre) => data.statuses.find(({ context }) => context === nombre)
   if (estado(BASE)) return 'cambió su rama de destino y necesita un commit nuevo'
-  if (estado(REVISION) !== 'success') return 'tiene commits sin revisar'
+  const revision = estado(REVISION)
+  if (revision?.state !== 'success') return 'falta anotar la revisión, hay que volver a etiquetarlo'
+  if (revision.description !== RAMA) return 'se revisó para otra rama de destino'
   return null
 }
 
@@ -40,6 +49,8 @@ async function pruebasEnVerde({ github, repo, sha }) {
   })
   const ultimas = new Map()
   for (const corrida of data.workflow_runs) {
+    // Un fork puede abrir un PR con el mismo commit: sus corridas no cuentan
+    if (corrida.head_repository?.full_name !== `${repo.owner}/${repo.repo}`) continue
     if (corrida.path === `.github/workflows/${SEGUIMIENTO}`) continue // no es una prueba
     const anterior = ultimas.get(corrida.path)
     if (!anterior || corrida.created_at > anterior.created_at) ultimas.set(corrida.path, corrida)
