@@ -6,6 +6,7 @@ import type { DecorationSet } from '@codemirror/view'
 import type { AgentRequest } from '../../../../shared/types'
 import { blockAt } from '../../../../shared/blocks'
 import { externalChange } from '../../lib/editorText'
+import { lineOffsets } from '../../lib/lineNumbers'
 import { guardLocked, survivor } from '../../lib/paragraphLock'
 import { isAttached, moveAnchor, placeRequests, spanOf, spansOf } from '../../lib/requestMarks'
 import type { Anchor, MarkReport, Span } from '../../lib/requestMarks'
@@ -72,6 +73,9 @@ const BUTTON_SIZE = 28
 
 // Height of a row before it is measured
 const ROW_HEIGHT = 34
+
+// Padding of a highlighted paragraph above its text, as in main.css
+const HIGHLIGHT_PADDING = 6
 
 /** A sent request keeps its paragraph locked until it is accepted, discarded or stopped. */
 function locks(status: NoteRequest['status']): status is LockedRow['status'] {
@@ -335,20 +339,44 @@ function roomAtEnd(state: EditorState): Record<string, string> {
   return { style: `padding-bottom: ${heightOf(state, last)}px` }
 }
 
+/** The paragraphs with a background: locked, with a draft or being asked about. */
+function highlightedSpans(state: EditorState): Set<Span> {
+  const openSpan = spanOfOpen(state, state.field(requestsField))
+  const spans = new Set([...draftRows(state).map((row) => row.span), ...lockedSpans(state)])
+  if (openSpan) spans.add(openSpan)
+  return spans
+}
+
+/** Room for the rows of a paragraph, above the line that follows it. */
+function roomAfter(state: EditorState, span: Span): number {
+  if (span.to >= state.doc.length) return 0
+  return heightOf(
+    state,
+    shownRows(state).filter((row) => row.span === span)
+  )
+}
+
+function offsets(state: EditorState): Map<number, number> {
+  const spans = [...highlightedSpans(state)]
+  const found = new Map(spans.map((span) => [span.from, HIGHLIGHT_PADDING]))
+  // The room replaces the padding of the line, as its inline style does
+  for (const span of spans) {
+    const height = roomAfter(state, span)
+    if (height > 0) found.set(span.to + 1, height)
+  }
+  return found
+}
+
 function draw(state: EditorState): DecorationSet {
   const value = state.field(requestsField)
   const { open } = value
   const openSpan = spanOfOpen(state, value)
   const rows = draftRows(state)
-  const shown = shownRows(state)
   const { doc } = state
   const ranges: Range<Decoration>[] = []
-
   const locked = new Set(lockedSpans(state))
-  const spans = new Set([...rows.map((row) => row.span), ...locked])
-  if (openSpan) spans.add(openSpan)
 
-  for (const span of spans) {
+  for (const span of highlightedSpans(state)) {
     const kind = locked.has(span) ? 'locked' : span === openSpan ? 'request' : 'draft'
     const numbers = rows.filter((row) => row.span === span).map((row) => row.number)
     const last = span.line + span.lines.length - 1
@@ -369,11 +397,8 @@ function draw(state: EditorState): DecorationSet {
       )
     }
 
-    const height = heightOf(
-      state,
-      shown.filter((row) => row.span === span)
-    )
-    if (height > 0 && span.to < doc.length) {
+    const height = roomAfter(state, span)
+    if (height > 0) {
       const room = { style: `padding-top: ${height}px` }
       ranges.push(Decoration.line({ attributes: room }).range(span.to + 1))
     }
@@ -687,6 +712,7 @@ const marginButton = ViewPlugin.fromClass(
 
 export const paragraphRequests: Extension = [
   requestsField,
+  lineOffsets.compute([requestsField], offsets),
   rememberMarks,
   keepLocked,
   rowLayer,

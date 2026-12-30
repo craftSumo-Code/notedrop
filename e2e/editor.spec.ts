@@ -35,7 +35,7 @@ async function withEditor(run: (session: Session) => Promise<void>): Promise<voi
   }
 }
 
-test('el editor se ve como texto plano y ocupa todo el alto', async () => {
+test('el editor muestra texto plano con números de línea y ocupa todo el alto', async () => {
   await withEditor(async ({ page, body }) => {
     await expect(body).toHaveCSS('font-family', /^ui-monospace/)
     await expect(body).toHaveCSS('font-size', '13px')
@@ -44,7 +44,8 @@ test('el editor se ve como texto plano y ocupa todo el alto', async () => {
     await expect(body).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await expect(body).toHaveCSS('padding', '0px')
     await expect(body).toHaveAttribute('spellcheck', 'true')
-    await expect(page.locator('.cm-gutters, .cm-activeLine')).toHaveCount(0)
+    await expect(page.locator('.cm-gutters')).toHaveCSS('background-color', 'rgb(0, 27, 34)')
+    await expect(page.locator('.cm-activeLine')).toHaveCount(0)
 
     const box = (await body.boundingBox())!
     expect(box.height).toBeGreaterThanOrEqual(480)
