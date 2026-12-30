@@ -1,30 +1,32 @@
 const RAMA = 'master'
 const ETIQUETA = 'revisado'
 const REVISION = 'Revisión del PR'
+const BASE = 'Rama de destino'
 const PRUEBAS = 'ci.yml'
 const INSTALADORES = 'instaladores.yml'
 
 const esPropio = (pr, repo) => pr.head.repo?.full_name === `${repo.owner}/${repo.repo}`
 
+const anotar = ({ github, repo, pr, ...estado }) =>
+  github.rest.repos.createCommitStatus({ ...repo, sha: pr.head.sha, ...estado })
+
 // La revisión queda anotada en el commit: uno posterior no la hereda, aunque conserve la etiqueta
 export async function anotarRevision({ github, context }) {
   const pr = context.payload.pull_request
   if (!esPropio(pr, context.repo)) return
-  await github.rest.repos.createCommitStatus({
-    ...context.repo,
-    sha: pr.head.sha,
-    state: 'success',
-    context: REVISION
-  })
+  await anotar({ github, repo: context.repo, pr, state: 'success', context: REVISION })
 }
 
-async function commitRevisado({ github, repo, sha }) {
+async function motivoSinRevision({ github, repo, sha }) {
   const { data } = await github.rest.repos.getCombinedStatusForRef({
     ...repo,
     ref: sha,
     per_page: 100
   })
-  return data.statuses.some(({ context, state }) => context === REVISION && state === 'success')
+  const estado = (nombre) => data.statuses.find(({ context }) => context === nombre)?.state
+  if (estado(BASE)) return 'cambió su rama de destino y necesita un commit nuevo'
+  if (estado(REVISION) !== 'success') return 'tiene commits sin revisar'
+  return null
 }
 
 // Cuenta la última corrida de cada workflow: Instaladores solo corre si el PR toca lo que los define
@@ -62,17 +64,27 @@ async function versionEn({ github, repo, ref }) {
   return JSON.parse(Buffer.from(data.content, 'base64').toString('utf8')).version
 }
 
-// Lo que une el robot no dispara los workflows de master por sí solo: hay que pedirlos
-async function correrEnMaster({ github, repo, sha }) {
-  const pedir = (workflow_id) =>
-    github.rest.actions.createWorkflowDispatch({ ...repo, workflow_id, ref: RAMA })
-
-  await pedir(PRUEBAS)
-
+async function subeLaVersion({ github, repo, sha }) {
   const { data: commit } = await github.rest.repos.getCommit({ ...repo, ref: sha })
   const antes = await versionEn({ github, repo, ref: commit.parents[0].sha })
-  const ahora = await versionEn({ github, repo, ref: sha })
-  if (antes !== ahora) await pedir(INSTALADORES)
+  return antes !== (await versionEn({ github, repo, ref: sha }))
+}
+
+// Lo que une el robot no dispara los workflows de master por sí solo: hay que pedirlos.
+// Como el PR ya está cerrado, otra pasada no lo reintenta: si algo falla, avisa y sigue.
+async function correrEnMaster({ github, repo, sha, numero, core }) {
+  const pedir = async (workflow_id, haceFalta = async () => true) => {
+    try {
+      if (!(await haceFalta())) return
+      await github.rest.actions.createWorkflowDispatch({ ...repo, workflow_id, ref: RAMA })
+    } catch (error) {
+      core.setFailed(
+        `PR ${numero}: quedó unido, pero no se pudo pedir ${workflow_id}. Correlo a mano en ${RAMA}. ${error.message}`
+      )
+    }
+  }
+  await pedir(PRUEBAS)
+  await pedir(INSTALADORES, () => subeLaVersion({ github, repo, sha }))
 }
 
 // Mira todos los PR abiertos en cada pasada: si se pierde un aviso, el siguiente lo recupera
@@ -88,10 +100,15 @@ export async function unirRevisados({ github, context, core }) {
   for (const pr of prs) {
     const sha = pr.head.sha
     const conEtiqueta = pr.labels.some(({ name }) => name === ETIQUETA)
-    if (!conEtiqueta || !esPropio(pr, repo) || pr.draft) continue
+    if (!conEtiqueta) continue
 
-    if (!(await commitRevisado({ github, repo, sha }))) {
-      core.info(`PR ${pr.number}: tiene commits sin revisar.`)
+    if (pr.draft || !esPropio(pr, repo)) {
+      core.info(`PR ${pr.number}: ${pr.draft ? 'está en borrador' : 'viene de un fork'}.`)
+      continue
+    }
+    const motivo = await motivoSinRevision({ github, repo, sha })
+    if (motivo) {
+      core.info(`PR ${pr.number}: ${motivo}.`)
       continue
     }
     if (!(await pruebasEnVerde({ github, repo, sha }))) {
@@ -119,15 +136,27 @@ export async function unirRevisados({ github, context, core }) {
       continue
     }
     core.info(`PR ${pr.number}: unido a ${RAMA}.`)
-    await correrEnMaster({ github, repo, sha: unido.data.sha })
+    await correrEnMaster({ github, repo, sha: unido.data.sha, numero: pr.number, core })
   }
 }
 
 export async function pedirNuevaRevision({ github, context }) {
+  const pr = context.payload.pull_request
+  // GitHub no repite las pruebas al cambiar la rama de destino: las verdes son contra la anterior
+  if (context.payload.changes?.base && esPropio(pr, context.repo)) {
+    await anotar({
+      github,
+      repo: context.repo,
+      pr,
+      state: 'failure',
+      context: BASE,
+      description: 'Cambió: subí un commit para repetir las pruebas'
+    })
+  }
   try {
     await github.rest.issues.removeLabel({
       ...context.repo,
-      issue_number: context.payload.pull_request.number,
+      issue_number: pr.number,
       name: ETIQUETA
     })
   } catch (error) {

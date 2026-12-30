@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { anotarRevision, pedirNuevaRevision, unirRevisados } from './robot.mjs'
 
 const context = { repo: { owner: 'org', repo: 'notedrop' } }
-const core = { info: () => undefined, warning: () => undefined }
+const core = { info: () => undefined, warning: () => undefined, setFailed: () => undefined }
 const REVISADO = { context: 'Revisión del PR', state: 'success' }
 
 const pr = (cambios = {}) => ({
@@ -35,6 +35,7 @@ function githubCon({
   archivos = [{ filename: 'src/main/index.ts' }],
   versiones = { antes: '0.1.0', union: '0.1.0' },
   alUnir = () => {},
+  alPedir = () => {},
   alQuitar = () => {}
 } = {}) {
   const pedidos = { unidos: [], enMaster: [], quitadas: [], estados: [], listas: [], corridas: [] }
@@ -54,6 +55,7 @@ function githubCon({
         return { data: { workflow_runs: corridas } }
       },
       createWorkflowDispatch: async ({ ref, workflow_id }) => {
+        alPedir(workflow_id)
         pedidos.enMaster.push(`${workflow_id}@${ref}`)
       }
     },
@@ -126,6 +128,9 @@ const quedanAfuera = {
   },
   'sin la etiqueta': { prs: [pr({ labels: [] })] },
   'con commits sin revisar': { estados: { anterior: [REVISADO] } },
+  'con la rama de destino cambiada': {
+    estados: { abc: [{ context: 'Rama de destino', state: 'failure' }, REVISADO] }
+  },
   'en borrador': { prs: [pr({ draft: true })] },
   'de un fork': { prs: [deFork] },
   'de un fork borrado': { prs: [pr({ head: { sha: 'abc', repo: null } })] },
@@ -160,6 +165,22 @@ for (const status of [403, 405, 409]) {
   })
 }
 
+test('si no puede pedir las pruebas de master, avisa y sigue con lo demás', async () => {
+  const { github, pedidos } = githubCon({
+    prs: [pr(), pr({ number: 2 })],
+    versiones: { antes: '0.1.0', union: '0.2.0' },
+    alPedir: (workflow) => {
+      if (workflow === 'ci.yml') throw error(500)
+    }
+  })
+  const fallas = []
+  await unirRevisados({ github, context, core: { ...core, setFailed: (m) => fallas.push(m) } })
+  assert.equal(pedidos.unidos.length, 2)
+  assert.deepEqual(pedidos.enMaster, ['instaladores.yml@master', 'instaladores.yml@master'])
+  assert.equal(fallas.length, 2)
+  assert.match(fallas[0], /PR 1: .*ci\.yml/)
+})
+
 test('una falla inesperada de GitHub hace fallar al robot', async () => {
   const { github } = githubCon({
     alUnir: () => {
@@ -185,6 +206,17 @@ test('un commit nuevo quita la etiqueta', async () => {
   const { github, pedidos } = githubCon()
   await pedirNuevaRevision({ github, context: { ...context, payload: { pull_request: pr() } } })
   assert.deepEqual(pedidos.quitadas, [[1, 'revisado']])
+  assert.deepEqual(pedidos.estados, [])
+})
+
+test('al cambiar la rama de destino quita la etiqueta y lo anota en el commit', async () => {
+  const { github, pedidos } = githubCon()
+  const payload = { pull_request: pr(), changes: { base: { ref: { from: 'otra' } } } }
+  await pedirNuevaRevision({ github, context: { ...context, payload } })
+  assert.deepEqual(pedidos.quitadas, [[1, 'revisado']])
+  assert.equal(pedidos.estados[0].sha, 'abc')
+  assert.equal(pedidos.estados[0].context, 'Rama de destino')
+  assert.equal(pedidos.estados[0].state, 'failure')
 })
 
 test('un commit nuevo en un PR sin revisar no falla', async () => {

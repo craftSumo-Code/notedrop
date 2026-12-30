@@ -88,11 +88,13 @@ GitHub Actions corre el lint, los tipos y las dos suites de pruebas en cada pull
 2. Alguien distinto de quien lo escribió lo revisa y, si está bien, le pone la etiqueta `revisado`.
 3. Con la etiqueta y todas las pruebas en verde, el robot lo une solo. En rojo no lo une.
 
-La revisión vale solo para el commit revisado: si entra otro, el robot quita la etiqueta y hay que revisar de nuevo. Para frenar un pull request, sacale la etiqueta o pasalo a borrador.
+La revisión vale solo para el commit revisado: si entra otro, el robot quita la etiqueta y hay que revisar de nuevo. Si cambia la rama de destino, además hace falta un commit nuevo, para repetir las pruebas. Para frenar un pull request, sacale la etiqueta o pasalo a borrador.
 
 Se unen a mano los que cambian algo en `.github/` y los que vienen de un fork. El robot no controla quién pone la etiqueta, y GitHub no bloquea `master`: unir a mano un pull request en rojo sigue siendo posible, y no hay que hacerlo.
 
-Si uno revisado no entra, el motivo está en la última corrida de [Robot](https://github.com/craftSumo-Code/notedrop/actions/workflows/robot.yml).
+Las pruebas de cada pull request corren contra el `master` de ese momento. Después de unir, el robot las repite en `master`, por si dos cambios que pasaban por separado no funcionan juntos.
+
+Si uno revisado no entra, el motivo está en el paso «Unir los PR revisados y en verde» de [Robot](https://github.com/craftSumo-Code/notedrop/actions/workflows/robot.yml).
 
 ## Publicar una versión
 

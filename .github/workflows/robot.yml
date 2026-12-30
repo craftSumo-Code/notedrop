@@ -43,6 +43,7 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
+      statuses: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -75,6 +76,8 @@ jobs:
           persist-credentials: false
       - uses: actions/github-script@v9
         with:
+          # También cubre el 405 que da GitHub justo después de unir otro PR
+          retries: 3
           script: |
             const robot = await import(`${process.env.GITHUB_WORKSPACE}/.github/robot/robot.mjs`)
             await robot.unirRevisados({ github, context, core })
