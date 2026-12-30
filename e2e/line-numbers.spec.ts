@@ -64,6 +64,9 @@ for (const theme of ['light', 'dark'] as const) {
 
       // The column grows with the note
       await page.getByRole('button', { name: 'Editor', exact: true }).click()
+      // Selected by the editor first: if it redraws in the middle of fill(), which only selects in the
+      // page, it goes back to its own selection and the rest of the text would stay
+      await body.press('ControlOrMeta+a')
       await body.fill(Array.from({ length: 1200 }, (_, i) => `línea ${i + 1}`).join('\n'))
       await expect(numbers.last()).toHaveText('1200')
       await expect.poll(() => misplaced(page)).toEqual([])
