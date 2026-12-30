@@ -64,6 +64,9 @@ for (const theme of ['light', 'dark'] as const) {
 
       // The column grows with the note
       await page.getByRole('button', { name: 'Editor', exact: true }).click()
+      // fill() only selects in the DOM, and a redraw of the request's row would bring back the
+      // selection the editor has: the paragraph
+      await body.press('ControlOrMeta+a')
       await body.fill(Array.from({ length: 1200 }, (_, i) => `línea ${i + 1}`).join('\n'))
       await expect(numbers.last()).toHaveText('1200')
       await expect.poll(() => misplaced(page)).toEqual([])
