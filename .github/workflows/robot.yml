@@ -1,0 +1,83 @@
+name: Robot
+
+# Une a master los PR con la etiqueta «revisado» y las pruebas en verde.
+# Tiene permiso de escritura y el repositorio es público: usa siempre el código de master,
+# nunca el del PR, y no une los que vienen de un fork.
+on:
+  pull_request_target:
+    types: [labeled, ready_for_review, synchronize, reopened, edited]
+  workflow_run:
+    workflows: [CI, Instaladores]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  anotar-revision:
+    name: Anotar qué commit se revisó
+    if: github.event.action == 'labeled' && github.event.label.name == 'revisado'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+          persist-credentials: false
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const robot = await import(`${process.env.GITHUB_WORKSPACE}/.github/robot/robot.mjs`)
+            await robot.anotarRevision({ github, context })
+
+  nueva-revision:
+    name: Pedir otra revisión si cambió el PR
+    if: >-
+      contains(fromJSON('["synchronize", "reopened"]'), github.event.action)
+      || (github.event.action == 'edited' && github.event.changes.base)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+          persist-credentials: false
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const robot = await import(`${process.env.GITHUB_WORKSPACE}/.github/robot/robot.mjs`)
+            await robot.pedirNuevaRevision({ github, context })
+
+  unir:
+    name: Unir los PR revisados y en verde
+    needs: anotar-revision
+    if: >-
+      !cancelled() && needs.anotar-revision.result != 'failure'
+      && !contains(fromJSON('["synchronize", "reopened", "edited"]'), github.event.action)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: robot-unir
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+      statuses: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+          persist-credentials: false
+      - uses: actions/github-script@v9
+        with:
+          # También cubre el 405 que da GitHub justo después de unir otro PR
+          retries: 3
+          script: |
+            const robot = await import(`${process.env.GITHUB_WORKSPACE}/.github/robot/robot.mjs`)
+            await robot.unirRevisados({ github, context, core })
