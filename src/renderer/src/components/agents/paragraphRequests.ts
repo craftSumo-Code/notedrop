@@ -69,9 +69,9 @@ type Spot = { from: number; top: number; left: number }
 // Offset of the padlock from the text, taken from the design
 const LOCK_LEFT = -52
 
-const BUTTON_SIZE = 28
-// Space between the "+" and the selected text
-const BUTTON_GAP = 4
+// The "+" fits between the line numbers and the text
+const BUTTON_SIZE = 16
+const BUTTON_GAP = 2
 
 // Height of a row before it is measured
 const ROW_HEIGHT = 34
@@ -452,9 +452,9 @@ function createButton(): HTMLButtonElement {
   button.type = 'button'
   button.setAttribute('aria-label', 'Pedir algo sobre este párrafo')
   button.className =
-    'absolute z-10 flex size-7 cursor-pointer items-center justify-center rounded-full bg-agent-500 text-agent-500-fg focus-visible:outline-2 focus-visible:outline-focus'
+    'absolute z-10 flex size-4 cursor-pointer items-center justify-center rounded text-muted hover:bg-agent-500 hover:text-agent-500-fg focus-visible:outline-2 focus-visible:outline-focus'
   button.innerHTML =
-    '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>'
+    '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>'
   return button
 }
 
@@ -645,6 +645,9 @@ const selectionButton = ViewPlugin.fromClass(
         read: () => this.spot(),
         write: (spot) => {
           if (!spot) {
+            // Scrolled out of sight while it had the focus: the keyboard goes on in the text
+            const { open } = this.view.state.field(requestsField)
+            if (!open && document.activeElement === this.button) this.view.focus()
             this.button.remove()
             return
           }
@@ -671,19 +674,19 @@ const selectionButton = ViewPlugin.fromClass(
       )
       if (!selected) return null
 
-      // Above the text or, without room there, below it, but always in sight. What is far from the
-      // view is not drawn and has no coordinates
+      // What is far from the view is not drawn and has no coordinates
       const start = view.coordsAtPos(selected.from, 1)
+      const end = view.coordsAtPos(selected.to, -1)
       const box = scrollDOM.getBoundingClientRect()
-      const above = start ? start.top - BUTTON_GAP - BUTTON_SIZE : -Infinity
-      const end = above < box.top ? view.coordsAtPos(selected.to, -1) : null
-      const top = (end ? end.bottom + BUTTON_GAP : above) - box.top + scrollTop
-      const left = ((end ?? start)?.left ?? 0) - box.left + scrollDOM.scrollLeft
-      const last = contentDOM.offsetLeft + contentDOM.clientWidth - BUTTON_SIZE
+      if ((end && end.bottom <= box.top) || (start && start.top >= box.bottom)) return null
+
+      // Beside the first selected row, in the space before the text so that it covers none
+      const middle = start ? (start.top + start.bottom) / 2 - box.top : 0
+      const top = Math.max(0, Math.min(middle - BUTTON_SIZE / 2, clientHeight - BUTTON_SIZE))
       return {
         from: selected.from,
-        top: Math.max(scrollTop, Math.min(top, scrollTop + clientHeight - BUTTON_SIZE)),
-        left: Math.max(contentDOM.offsetLeft, Math.min(left, last))
+        top: scrollTop + top,
+        left: contentDOM.offsetLeft - BUTTON_GAP - BUTTON_SIZE
       }
     }
 
