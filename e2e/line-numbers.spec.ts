@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { TEXT_START } from './editor-text'
+import { editorText, TEXT_START } from './editor-text'
 import { appEnv } from './env'
 
 const TEXT = `# Plan\n\n${'palabra '.repeat(60).trim()}\n\nTercer párrafo\n\nÚltima línea`
@@ -37,6 +37,8 @@ for (const theme of ['light', 'dark'] as const) {
       const numbers = page.locator('.cm-lineNumbers .cm-gutterElement:visible')
 
       await page.getByRole('button', { name: 'Nueva nota', exact: true }).click()
+      // The sample note on screen before this one also has a single line
+      await expect.poll(() => editorText(body)).toBe('')
       await expect(numbers).toHaveText(['1'])
       await body.fill(TEXT)
       await expect(numbers).toHaveText(['1', '2', '3', '4', '5', '6', '7'])
