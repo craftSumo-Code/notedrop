@@ -38,6 +38,23 @@ describe('continueList', () => {
     expect(continueList('  * uno', 7)).toEqual({ text: '  * uno\n  * ', caret: 12 })
   })
 
+  it('después de una tarea sigue otra sin marcar', () => {
+    expect(continueList('- [ ] uno', 9)).toEqual({ text: '- [ ] uno\n- [ ] ', caret: 16 })
+    expect(continueList('  * [x] uno', 11)?.text).toBe('  * [x] uno\n  * [ ] ')
+    expect(continueList('1. [X] a\n2. [ ] b', 8)?.text).toBe('1. [X] a\n2. [ ] \n3. [ ] b')
+    expect(continueList('- [x] uno dos', 9)?.text).toBe('- [x] uno\n- [ ]  dos')
+  })
+
+  it('Enter en una tarea vacía sale de la lista', () => {
+    expect(continueList('- [ ] uno\n- [ ] ', 16)).toEqual({ text: '- [ ] uno\n', caret: 10 })
+    expect(continueList('- [ ]', 5)).toEqual({ text: '', caret: 0 })
+  })
+
+  it('no toma por casilla otros corchetes', () => {
+    expect(continueList('- [x](url)', 10)?.text).toBe('- [x](url)\n- ')
+    expect(continueList('- a [ ] b', 9)?.text).toBe('- a [ ] b\n- ')
+  })
+
   it('devuelve null fuera de una lista o con el cursor dentro del prefijo', () => {
     expect(continueList('hola', 4)).toBeNull()
     expect(continueList('', 0)).toBeNull()
