@@ -47,7 +47,9 @@ body {
   scrollbar-gutter: stable;
 }
 
-.drag :is(button, input, select, textarea, a) {
+/* The area is inherited. A tooltip is part of it even while invisible: it hangs over what is below
+   the toolbar, such as the title of the note, and on macOS would take its clicks */
+.drag :is(button, input, select, textarea, a, [data-tooltip], [role='menu']) {
   -webkit-app-region: no-drag;
 }
 

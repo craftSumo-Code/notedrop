@@ -89,3 +89,19 @@ test('duplicar una nota que ya no coincide con el filtro abre la copia', async (
   await expect(title).toHaveValue('Pasos (copia)')
   await expect(items).toHaveCount(5)
 })
+
+// En macOS, un clic en una zona que arrastra la ventana no llega a la página. Las pruebas no pueden
+// hacer ese clic de verdad, así que miran que ninguna zona, visible o no, tape el título
+test('nada que arrastre la ventana tapa el título', async () => {
+  const covering = await title.evaluate((input) => {
+    const box = input.getBoundingClientRect()
+    return [...document.querySelectorAll<HTMLElement>('body *')]
+      .filter((el) => getComputedStyle(el).getPropertyValue('-webkit-app-region') === 'drag')
+      .filter((el) => {
+        const { left, right, top, bottom } = el.getBoundingClientRect()
+        return left < box.right && right > box.left && top < box.bottom && bottom > box.top
+      })
+      .map((el) => el.dataset.tooltip ?? el.tagName)
+  })
+  expect(covering).toEqual([])
+})
