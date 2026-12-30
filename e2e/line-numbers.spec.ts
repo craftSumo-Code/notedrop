@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { _electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { editorText, TEXT_START } from './editor-text'
+import { editorText, selectLine, TEXT_START } from './editor-text'
 import { appEnv } from './env'
 
 const TEXT = `# Plan\n\n${'palabra '.repeat(60).trim()}\n\nTercer párrafo\n\nÚltima línea`
@@ -49,7 +49,7 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.locator('.cm-activeLineGutter')).toHaveText('1')
 
       // A draft adds padding to its paragraph and a row under it
-      await page.locator('.cm-line').filter({ hasText: 'Tercer' }).hover()
+      await selectLine(page.locator('.cm-line').filter({ hasText: 'Tercer' }))
       const plus = page.getByRole('button', { name: 'Pedir algo sobre este párrafo' })
       await plus.click()
       await expect(page.locator('[data-request-box]')).toBeVisible()

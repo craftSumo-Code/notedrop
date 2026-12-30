@@ -89,13 +89,15 @@ const theme = EditorView.theme({
   '.cm-gutters': {
     // Covers the vertical padding of the scroller too
     boxSizing: 'content-box',
-    margin: '-8px 52px -8px 0', // Room for the "+" of the paragraphs
+    margin: '-8px 20px -8px 0',
     padding: '8px 0',
     border: 'none',
     borderRight: '1px solid var(--color-border)',
     backgroundColor: 'var(--color-surface)',
     color: 'var(--color-muted)'
   },
+  // Room for the number or the padlock of the paragraphs with requests
+  '&.cm-with-marks .cm-gutters': { marginRight: '52px' },
   '.cm-lineNumbers .cm-gutterElement': { padding: '0 8px' },
   '.cm-activeLineGutter': { backgroundColor: 'transparent' },
   '&.cm-focused .cm-activeLineGutter': { color: 'var(--color-strong)', fontWeight: '700' },

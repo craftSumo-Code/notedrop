@@ -10,7 +10,7 @@ import {
   type Page
 } from '@playwright/test'
 import type { AgentRequest, Api } from '../src/shared/types'
-import { TEXT_END, TEXT_START, editorText } from './editor-text'
+import { TEXT_END, editorText, selectLine } from './editor-text'
 import { appEnv } from './env'
 
 // The window of the app, as the code run with page.evaluate sees it
@@ -80,66 +80,94 @@ const robotButton = (page: Page): Locator =>
 const requests = (page: Page): Promise<AgentRequest[]> =>
   page.evaluate(() => window.api.requests.list())
 
-/** The "+" sits in the margin, beside the first line of its paragraph. */
-async function expectPlusBeside(page: Page, first: Locator): Promise<void> {
+/** The "+" is right above or right below the selected line, without covering it. */
+async function expectPlusBy(page: Page, selected: Locator, side: 'above' | 'below'): Promise<void> {
   await expect(plus(page)).toHaveCount(1)
   await expect
     .poll(async () => {
       const button = (await plus(page).boundingBox())!
-      const target = (await first.boundingBox())!
-      return Math.abs(button.y + button.height / 2 - (target.y + 10.5))
+      const target = (await selected.boundingBox())!
+      return side === 'above'
+        ? target.y - (button.y + button.height)
+        : button.y - (target.y + target.height)
     })
-    .toBeLessThanOrEqual(9)
+    .toBeGreaterThanOrEqual(0)
 
   const button = (await plus(page).boundingBox())!
-  const scroller = (await page.locator('.cm-scroller').boundingBox())!
+  const target = (await selected.boundingBox())!
   const content = (await page.locator('.cm-content').boundingBox())!
-  expect(button.x).toBeGreaterThanOrEqual(scroller.x)
-  expect(button.y).toBeGreaterThanOrEqual(scroller.y)
-  expect(button.x + button.width).toBeLessThan(content.x - 14)
+  expect(Math.abs(button.y - target.y)).toBeLessThan(40)
+  expect(button.x).toBeGreaterThanOrEqual(content.x - 1)
+  expect(button.x + button.width).toBeLessThanOrEqual(content.x + content.width + 1)
 }
 
-test('el + aparece en el párrafo del mouse y, si no, en el del cursor', async () => {
+test('el + aparece solo al seleccionar texto', async () => {
   await withNote(TEXT, async ({ page, body }) => {
-    await expectPlusBeside(page, line(page, 'Última línea'))
-
-    await line(page, 'también por contenido').hover()
-    await expectPlusBeside(page, line(page, 'El buscador'))
-
-    await line(page, '## Plan').hover()
-    await expectPlusBeside(page, line(page, '## Plan'))
-
-    // A blank line inside the fence belongs to the code paragraph
-    await body.locator('.cm-line').nth(7).hover()
-    await expectPlusBeside(page, line(page, '```js'))
-
-    // The pointer can travel from the text to the "+" without losing it
-    await line(page, 'El buscador').hover({ position: { x: 4, y: 10 } })
-    await plus(page).hover()
-    await expectPlusBeside(page, line(page, 'El buscador'))
-
-    await title(page).hover()
-    await expectPlusBeside(page, line(page, 'Última línea'))
-
-    // A blank line between paragraphs has none
-    await page.keyboard.press('ArrowUp')
+    // Neither the caret nor the mouse are enough
+    await expect(body).toBeFocused()
+    await line(page, 'El buscador').hover()
     await expect(plus(page)).toHaveCount(0)
-    await body.press(TEXT_START)
-    await expectPlusBeside(page, line(page, '## Plan'))
+    await line(page, 'El buscador').click()
+    await expect(plus(page)).toHaveCount(0)
 
+    // With the keyboard, only part of a line
+    await page.keyboard.press('Home')
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowRight')
+    await expectPlusBy(page, line(page, 'El buscador'), 'above')
+    await page.keyboard.press('ArrowRight')
+    await expect(plus(page)).toHaveCount(0)
+
+    // With the mouse, once it is released
+    const { x, y } = (await line(page, 'Última línea').boundingBox())!
+    await page.mouse.move(x + 2, y + 10)
+    await page.mouse.down()
+    await page.mouse.move(x + 60, y + 10, { steps: 5 })
+    await expect.poll(() => page.evaluate(() => String(getSelection()).length)).toBeGreaterThan(3)
+    await expect(plus(page)).toHaveCount(0)
+    await page.mouse.up()
+    await expectPlusBy(page, line(page, 'Última línea'), 'above')
+
+    // The first line has no room above
+    await selectLine(line(page, '## Plan'))
+    await expectPlusBy(page, line(page, '## Plan'), 'below')
+
+    // A selection without text has none
+    await line(page, '## Plan').click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Shift+ArrowDown')
+    await expect.poll(() => page.evaluate(() => getSelection()?.isCollapsed)).toBe(false)
+    await expect(plus(page)).toHaveCount(0)
+
+    await selectLine(line(page, 'El buscador'))
+    await expect(plus(page)).toHaveCount(1)
     await title(page).click()
     await expect(plus(page)).toHaveCount(0)
-    await line(page, 'El buscador').hover()
-    await expect(plus(page)).toHaveCount(1)
-    await title(page).hover()
-    await expect(plus(page)).toHaveCount(0)
+  })
+})
+
+test('el texto empieza cerca de los números y deja lugar solo cuando hay un pedido', async () => {
+  await withNote(TEXT, async ({ page }) => {
+    const gap = async (): Promise<number> => {
+      const gutters = (await page.locator('.cm-gutters').boundingBox())!
+      return (await page.locator('.cm-content').boundingBox())!.x - (gutters.x + gutters.width)
+    }
+    expect(await gap()).toBe(20)
+
+    await selectLine(line(page, 'El buscador'))
+    await plus(page).click()
+    await field(page).fill('Resumí')
+    await page.keyboard.press('Enter')
+    await expect.poll(gap).toBe(52)
+
+    await page.getByRole('button', { name: 'Quitar', exact: true }).click()
+    await expect.poll(gap).toBe(20)
   })
 })
 
 test('el + abre la caja y Enter deja el pedido en borrador sin tocar el texto', async () => {
   await withNote(TEXT, async ({ page, body }) => {
     await expect(robotButton(page)).toHaveAccessibleName('Agentes')
-    await line(page, 'también por contenido').hover()
+    await selectLine(line(page, 'también por contenido'))
     await plus(page).click()
 
     await expect(field(page)).toBeFocused()
@@ -150,7 +178,7 @@ test('el + abre la caja y Enter deja el pedido en borrador sin tocar el texto', 
       'El buscador tiene que encontrar notas por título',
       'y también por contenido.'
     ])
-    await expect(plus(page)).toHaveCount(1)
+    await expect(plus(page)).toHaveCount(0)
 
     const paragraph = (await highlighted(page).last().boundingBox())!
     const box = (await page.locator('[data-request-box] form').boundingBox())!
@@ -178,21 +206,21 @@ test('el + abre la caja y Enter deja el pedido en borrador sin tocar el texto', 
     ])
     expect(await editorText(body)).toBe(TEXT)
 
-    await line(page, 'El buscador').hover()
+    await selectLine(line(page, 'El buscador'))
     await expect(plus(page)).toHaveCount(0)
     await line(page, 'El buscador').click()
     await expect(body).toBeFocused()
     await expect(plus(page)).toHaveCount(0)
 
     // Code with blank lines and the last line without a final newline
-    await body.locator('.cm-line').nth(7).hover()
+    await selectLine(line(page, 'const b'))
     await plus(page).click()
     await expect(highlighted(page)).toHaveCount(5)
     await field(page).fill('Explicá el código')
     await addButton(page).click()
     await expect(robotButton(page)).toHaveText('2')
 
-    await line(page, 'Última línea').hover()
+    await selectLine(line(page, 'Última línea'))
     await plus(page).click()
     await field(page).fill('Corregí')
     await addButton(page).click()
@@ -217,7 +245,7 @@ test('Escape, Cancelar y tocar afuera cierran la caja sin guardar', async () => 
   const text = 'primero\n\n- uno\n- dos'
   await withNote(text, async ({ page, body }) => {
     const openOn = async (paragraph: string): Promise<void> => {
-      await line(page, paragraph).hover()
+      await selectLine(line(page, paragraph))
       await plus(page).click()
       await expect(field(page)).toBeFocused()
       await expect(field(page)).toHaveValue('')
@@ -252,12 +280,10 @@ test('Escape, Cancelar y tocar afuera cierran la caja sin guardar', async () => 
     await openOn('primero')
     await page.getByText('Queda en borrador, todavía no se envía.').click()
     await expect(field(page)).toBeFocused()
-    await plus(page).hover()
-    await plus(page).click()
     await expect(field(page)).toHaveValue('algo')
 
-    // Another "+" moves the box to its paragraph
-    await line(page, '- uno').hover()
+    // Selecting in another paragraph closes it, and the "+" opens a new one there
+    await selectLine(line(page, '- uno'))
     await expect(plus(page)).toHaveCount(1)
     await plus(page).click()
     await expect(field(page)).toHaveCount(1)
@@ -275,7 +301,7 @@ test('cambiar de vista o de nota cierra la caja, y Dividido funciona igual', asy
     const preview = page.getByRole('region', { name: 'Vista previa', exact: true })
     const view = (name: string): Locator => page.getByRole('button', { name, exact: true })
     const open = async (): Promise<void> => {
-      await line(page, 'El buscador').hover()
+      await selectLine(line(page, 'El buscador'))
       await plus(page).click()
       await expect(field(page)).toBeFocused()
     }
@@ -300,13 +326,13 @@ test('cambiar de vista o de nota cierra la caja, y Dividido funciona igual', asy
     expect(await preview.innerHTML()).toBe(before)
 
     await view('Editor').click()
-    await line(page, 'Última línea').hover()
+    await selectLine(line(page, 'Última línea'))
     await plus(page).click()
     await view('Vista previa').click()
     await view('Editor').click()
     await expect(field(page)).toHaveCount(0)
 
-    await line(page, 'Última línea').hover()
+    await selectLine(line(page, 'Última línea'))
     await plus(page).click()
     await page.locator('section ul > li button').nth(1).click()
     await expect(field(page)).toHaveCount(0)
@@ -316,7 +342,7 @@ test('cambiar de vista o de nota cierra la caja, y Dividido funciona igual', asy
 
 test('en una nota de la papelera no hay +, y al restaurarla vuelve', async () => {
   await withNote(TEXT, async ({ page }) => {
-    await line(page, 'El buscador').hover()
+    await selectLine(line(page, 'El buscador'))
     await plus(page).click()
     await field(page).fill('algo')
 
@@ -324,21 +350,21 @@ test('en una nota de la papelera no hay +, y al restaurarla vuelve', async () =>
     await expect(field(page)).toHaveCount(0)
     await page.locator('aside').getByRole('button', { name: 'Papelera' }).click()
     await expect(line(page, 'El buscador')).toBeVisible()
-    await line(page, 'El buscador').hover()
+    await selectLine(line(page, 'El buscador'))
     await expect(plus(page)).toHaveCount(0)
     await line(page, 'Última línea').click()
     await expect(plus(page)).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Restaurar', exact: true }).first().click()
     await page.locator('aside').getByRole('button', { name: 'Todas las notas' }).click()
-    await line(page, 'El buscador').hover()
+    await selectLine(line(page, 'El buscador'))
     await expect(plus(page)).toHaveCount(1)
   })
 })
 
 test('si no se puede guardar, la caja queda abierta con el texto y avisa', async () => {
   await withNote(TEXT, async ({ page }) => {
-    await line(page, 'El buscador').hover()
+    await selectLine(line(page, 'El buscador'))
     await plus(page).click()
     await field(page).fill('Resumí esto')
 
@@ -367,18 +393,17 @@ test('si no se puede guardar, la caja queda abierta con el texto y avisa', async
 test('lo escrito en la caja no se pierde al scrollear lejos en una nota larga', async () => {
   const text = ['arriba', ...Array.from({ length: 300 }, (_, i) => `renglón ${i}`)].join('\n\n')
   await withNote(text, async ({ page }) => {
-    // The caret stays at the end: the editor stops drawing what is far from it and from the view
     const scroller = page.locator('.cm-scroller')
     await expect(line(page, 'renglón 299')).toBeInViewport()
     await scroller.evaluate((el) => el.scrollTo(0, 0))
     await expect(line(page, 'arriba')).toBeInViewport()
-    await line(page, 'arriba').hover()
+    await selectLine(line(page, 'arriba'))
     await plus(page).click()
     await field(page).fill('no perder')
 
     await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight))
-    await expect(line(page, 'renglón 299')).toBeVisible()
-    await expect(field(page)).toHaveCount(0)
+    await expect(line(page, 'renglón 299')).toBeInViewport()
+    await expect(field(page)).not.toBeInViewport()
     await scroller.evaluate((el) => el.scrollTo(0, 0))
     await expect(field(page)).toHaveValue('no perder')
     await expect(highlighted(page)).toHaveText(['arriba'])
@@ -393,6 +418,8 @@ test('una nota vacía no tiene +', async () => {
     await page.keyboard.press('Enter')
     await expect(plus(page)).toHaveCount(0)
     await page.keyboard.type('algo')
+    await expect(plus(page)).toHaveCount(0)
+    await page.keyboard.press('Shift+Home')
     await expect(plus(page)).toHaveCount(1)
   })
 })
@@ -416,7 +443,7 @@ test('el +, el resaltado y la caja se ven en oscuro y en claro', async () => {
       }
     }
 
-    await line(page, 'El buscador').hover()
+    await selectLine(line(page, 'El buscador'))
     await plus(page).click()
     await field(page).fill('algo')
     const first = highlighted(page).first()
@@ -429,11 +456,16 @@ test('el +, el resaltado y la caja se ven en oscuro y en claro', async () => {
       await page.emulateMedia({ colorScheme: theme })
       await expect(first).toHaveCSS('background-color', expected.paragraph)
       await expect(first).toHaveCSS('color', expected.strong)
-      await expect(plus(page)).toHaveCSS('background-color', expected.violet)
-      await expect(plus(page)).toHaveCSS('color', 'rgb(255, 255, 255)')
       await expect(form).toHaveCSS('background-color', expected.surface)
       await expect(form).toHaveCSS('border-top-color', expected.border)
       await expect(addButton(page)).toHaveCSS('background-color', expected.violet)
+    }
+
+    await cancelButton(page).click()
+    for (const theme of ['dark', 'light'] as const) {
+      await page.emulateMedia({ colorScheme: theme })
+      await expect(plus(page)).toHaveCSS('background-color', themes[theme].violet)
+      await expect(plus(page)).toHaveCSS('color', 'rgb(255, 255, 255)')
     }
   })
 })

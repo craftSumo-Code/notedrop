@@ -11,6 +11,7 @@ import {
   type Page
 } from '@playwright/test'
 import type { AgentRequest, Api } from '../src/shared/types'
+import { selectLine } from './editor-text'
 import { appEnv } from './env'
 
 // The window of the app, as the code run with page.evaluate sees it
@@ -188,7 +189,7 @@ test('escribir arriba mientras trabajan y detener deja cada borrador en su párr
 test('la caja abierta conserva el texto y el foco mientras los agentes terminan', async () => {
   await withApp('0.6', async ({ page }) => {
     await addNoteWithDrafts(page())
-    await page().getByText('Párrafo libre', { exact: true }).click()
+    await selectLine(page().getByText('Párrafo libre', { exact: true }))
     await page().getByRole('button', { name: 'Pedir algo sobre este párrafo' }).click()
     const field = page().locator('[data-request-box] input')
     await field.fill('Resum')

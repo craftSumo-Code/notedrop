@@ -10,7 +10,7 @@ import {
   type Page
 } from '@playwright/test'
 import type { AgentRequest, Api } from '../src/shared/types'
-import { TEXT_START, editorText } from './editor-text'
+import { TEXT_START, editorText, selectLine } from './editor-text'
 import { appEnv } from './env'
 
 // The window of the app, as the code run with page.evaluate sees it
@@ -98,7 +98,7 @@ async function newNote(page: Page, title: string, text: string): Promise<void> {
 
 async function ask(page: Page, paragraph: Locator, prompt: string): Promise<void> {
   const before = (await requests(page)).length
-  await paragraph.hover()
+  await selectLine(paragraph)
   await plus(page).click()
   await field(page).fill(prompt)
   await page.keyboard.press('Enter')
@@ -169,7 +169,7 @@ test('dos borradores: se escribe arriba, se cierra y se abre, y las marcas sigue
     await page().keyboard.press('End')
     await page().keyboard.type(' ampliado')
     await expect(line(page(), 'Primer')).toHaveAttribute('data-request-number', '1')
-    await line(page(), 'Primer').hover()
+    await selectLine(line(page(), 'Primer'))
     await expect(plus(page())).toHaveCount(0)
     const final: [string, number, string][] = [
       ['Resumí esto', 5, 'Primer párrafo ampliado'],
@@ -256,7 +256,7 @@ test('la barra y la lista cuentan; Editar cambia el pedido y Quitar lo saca', as
     await expect(bar(page())).toHaveText('2 pedidos en borrador1 en esta nota, 1 en otra')
     await expect(listItem(page(), 'Plan')).toContainText('1 en borrador')
     await expect(robotButton(page())).toHaveText('2')
-    await line(page(), 'Primer').hover()
+    await selectLine(line(page(), 'Primer'))
     await expect(plus(page())).toHaveCount(1)
 
     await rows(page()).getByRole('button', { name: 'Quitar', exact: true }).click()
@@ -422,7 +422,7 @@ test('dos párrafos iguales: cada uno lleva su pedido y su marca', async () => {
     await newNote(page(), 'Plan', 'Repetido\n\nMedio\n\nRepetido')
     const last = page().locator('.cm-line').nth(4)
     await ask(page(), last, 'Resumí')
-    await page().locator('.cm-line').first().hover()
+    await selectLine(page().locator('.cm-line').first())
     await expect(plus(page())).toHaveCount(1)
     await expect(page().locator('.cm-line').first()).not.toHaveAttribute('data-request-number')
     await expect(last).toHaveAttribute('data-request-number', '1')

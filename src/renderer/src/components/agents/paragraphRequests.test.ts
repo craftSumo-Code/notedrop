@@ -12,7 +12,8 @@ import {
   lockedSpans,
   markReports,
   paragraphRequests,
-  requestsField
+  requestsField,
+  selectedText
 } from './paragraphRequests'
 import type { NoteRequest } from './paragraphRequests'
 
@@ -322,5 +323,38 @@ describe('markReports', () => {
     const [mark] = state.field(requestsField).marks.values()
 
     expect(spansOf(textOf(state)).find((span) => span.from === mark.from)?.text).toBe(LOCKED)
+  })
+})
+
+describe('el texto seleccionado para pedir algo', () => {
+  const selected = (state: EditorState, anchor: number, head: number): string | null => {
+    const found = selectedText(apply(state, { selection: { anchor, head } }))
+    return found && textOf(state).slice(found.from, found.to)
+  }
+
+  it('sin selección, o sin texto en ella, no hay', () => {
+    const state = open(TEXT, [])
+
+    expect(selected(state, 2, 2)).toBeNull()
+    expect(selected(state, from - 2, from)).toBeNull()
+  })
+
+  it('es la parte elegida del primer párrafo, en cualquier sentido', () => {
+    const state = open(TEXT, [])
+
+    expect(selected(state, 1, 3)).toBe('rr')
+    expect(selected(state, to + 4, from + 3)).toBe(LOCKED.slice(3))
+  })
+
+  it('saltea los párrafos que ya tienen un pedido', () => {
+    expect(selected(open(), from, to)).toBeNull()
+    expect(selected(open(), from, TEXT.length)).toBe('Abajo')
+  })
+
+  it('en la papelera no hay', () => {
+    const state = open(TEXT, [])
+    const trashed = apply(state, { effects: configureRequests.of({ enabled: false, items: [] }) })
+
+    expect(selected(trashed, 0, 3)).toBeNull()
   })
 })
