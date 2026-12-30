@@ -16,3 +16,8 @@ export async function editorText(editor: Locator): Promise<string> {
 const isMac = process.platform === 'darwin'
 export const TEXT_START = isMac ? 'Meta+ArrowUp' : 'Control+Home'
 export const TEXT_END = isMac ? 'Meta+ArrowDown' : 'Control+End'
+
+/** Selects a whole line of the note, as a triple click does. */
+export function selectLine(line: Locator): Promise<void> {
+  return line.click({ clickCount: 3 })
+}

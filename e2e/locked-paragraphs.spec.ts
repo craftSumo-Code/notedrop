@@ -10,7 +10,7 @@ import {
   type Page
 } from '@playwright/test'
 import type { AgentRequest, Api } from '../src/shared/types'
-import { editorText } from './editor-text'
+import { editorText, selectLine } from './editor-text'
 import { appEnv } from './env'
 
 // The window of the app, as the code run with page.evaluate sees it
@@ -132,7 +132,7 @@ test('al enviar, cada párrafo con pedido queda bloqueado y se lee qué pasa', a
     expect(row.y + row.height).toBeLessThanOrEqual(next.y)
 
     // Another paragraph can still be asked about
-    await line(page, 'Libre').click()
+    await selectLine(line(page, 'Libre'))
     await plus(page).click()
     await page.locator('[data-request-box] input').fill('Proponé ideas')
     await page.keyboard.press('Enter')
@@ -142,7 +142,7 @@ test('al enviar, cada párrafo con pedido queda bloqueado y se lee qué pasa', a
     await expect(item(page, 'Bloqueos')).toContainText('2 trabajando')
 
     // A locked paragraph has no "+"
-    await line(page, SECOND).click()
+    await selectLine(line(page, SECOND))
     await expect(plus(page)).toHaveCount(0)
   })
 })

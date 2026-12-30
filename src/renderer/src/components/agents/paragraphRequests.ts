@@ -17,7 +17,7 @@ export type NoteRequest = Pick<
 >
 
 export type OpenBox = {
-  /** Start of the line it was opened on. */
+  /** Position in the paragraph it was opened on. */
   pos: number
   /** Id of the request being edited; null to ask for a new one. */
   editing: string | null
@@ -61,15 +61,17 @@ type RequestsState = Config & {
   /** Measured height of each row, by id of its request. */
   heights: ReadonlyMap<string, number>
   marks: ReadonlyMap<string, Mark>
-  hover: number | null
   open: OpenBox | null
 }
 
 type Spot = { from: number; top: number; left: number }
 
-// Offsets of the "+" from the text, taken from the design
-const BUTTON_LEFT = -52
+// Offset of the padlock from the text, taken from the design
+const LOCK_LEFT = -52
+
 const BUTTON_SIZE = 28
+// Space between the "+" and the selected text
+const BUTTON_GAP = 4
 
 // Height of a row before it is measured
 const ROW_HEIGHT = 34
@@ -85,7 +87,6 @@ function locks(status: NoteRequest['status']): status is LockedRow['status'] {
 export const configureRequests = StateEffect.define<Config>()
 export const closeBox = StateEffect.define<null>()
 const openBox = StateEffect.define<OpenBox>()
-const setHover = StateEffect.define<number | null>()
 const setHeights = StateEffect.define<ReadonlyMap<string, number>>()
 
 // Undo and redo put each request back exactly where it was
@@ -107,6 +108,20 @@ function spanOfOpen(state: EditorState, { spans, marks, open }: RequestsState): 
 
   const mark = marks.get(open.editing)
   return mark && spanOf(spans, mark)
+}
+
+/** The selected text of each paragraph that can still be asked about, in order. */
+export function selectedTexts(state: EditorState): { from: number; to: number }[] {
+  const value = state.field(requestsField)
+  const { from, to } = state.selection.main
+  if (!value.enabled || from === to) return []
+
+  return value.spans.flatMap((span) => {
+    const start = Math.max(from, span.from)
+    const end = Math.min(to, span.to)
+    const asks = start < end && state.sliceDoc(start, end).trim() && !isTaken(value, span)
+    return asks ? [{ from: start, to: end }] : []
+  })
 }
 
 function isTaken({ spans, marks }: RequestsState, span: Span): boolean {
@@ -170,19 +185,17 @@ export const requestsField = StateField.define<RequestsState>({
     spans: spansOf(state.doc.toString()),
     marks: new Map(),
     heights: new Map(),
-    hover: null,
     open: null
   }),
   update(value, tr) {
     let next = value
     if (tr.docChanged) {
-      const { hover, open } = value
+      const { open } = value
       const spans = spansOf(tr.state.doc.toString())
       next = {
         ...value,
         spans,
         marks: moveMarks(value, tr, spans),
-        hover: hover === null ? null : tr.changes.mapPos(hover),
         open: open && { ...open, pos: tr.changes.mapPos(open.pos) }
       }
     }
@@ -196,7 +209,6 @@ export const requestsField = StateField.define<RequestsState>({
         next = { ...next, marks }
       }
       if (effect.is(configureRequests)) next = configure(next, effect.value)
-      if (effect.is(setHover)) next = { ...next, hover: effect.value }
       if (effect.is(setHeights)) {
         next = { ...next, heights: new Map([...next.heights, ...effect.value]) }
       }
@@ -217,7 +229,8 @@ export const requestsField = StateField.define<RequestsState>({
   provide: (field) => [
     // Block widgets must be read straight from the state, not through a function of the view
     EditorView.decorations.compute([field], draw),
-    EditorView.contentAttributes.compute([field], roomAtEnd)
+    EditorView.contentAttributes.compute([field], roomAtEnd),
+    EditorView.editorAttributes.compute([field], roomForMarks)
   ]
 })
 
@@ -337,6 +350,12 @@ function heightOf(state: EditorState, rows: { id: string }[]): number {
 function roomAtEnd(state: EditorState): Record<string, string> {
   const last = shownRows(state).filter((row) => row.span.to === state.doc.length)
   return { style: `padding-bottom: ${heightOf(state, last)}px` }
+}
+
+/** The margin is only as wide as the numbers and padlocks need while there are any. */
+function roomForMarks(state: EditorState): Record<string, string> {
+  const marked = draftRows(state).length > 0 || lockedRows(state).length > 0
+  return marked ? { class: 'cm-with-marks' } : {}
 }
 
 /** The paragraphs with a background: locked, with a draft or being asked about. */
@@ -501,7 +520,8 @@ const rowLayer = ViewPlugin.fromClass(
         const { host } = row
         host.style.top = `${top}px`
         host.style.left = `${contentDOM.offsetLeft}px`
-        host.style.width = `${contentDOM.clientWidth}px`
+        // Up to the padding of the scroller, so it shrinks along with the editor
+        host.style.right = '14px'
         host.toggleAttribute('data-request-row', !('status' in row))
         host.toggleAttribute('data-lock-row', 'status' in row)
         if (previous.nextSibling !== host) {
@@ -569,7 +589,7 @@ const lockLayer = ViewPlugin.fromClass(
           return lockedSpans(state).map((span) => ({
             // Level with the number of a draft
             top: contentDOM.offsetTop + this.view.lineBlockAt(span.from).top + 4,
-            left: contentDOM.offsetLeft + BUTTON_LEFT
+            left: contentDOM.offsetLeft + LOCK_LEFT
           }))
         },
         write: (spots) => {
@@ -586,19 +606,22 @@ const lockLayer = ViewPlugin.fromClass(
   }
 )
 
-/** The single "+" of the margin: it follows the mouse and, without it, the caret. */
-const marginButton = ViewPlugin.fromClass(
+/** The "+" beside the selected text. Without a selection there is none. */
+const selectionButton = ViewPlugin.fromClass(
   class {
     button = createButton()
     pressed: Node | null = null
+    /** While the mouse is selecting, the "+" would get in its way. */
+    selecting = false
 
     constructor(readonly view: EditorView) {
       this.button.addEventListener('mousedown', (e) => e.preventDefault())
       this.button.addEventListener('click', () => this.open())
       this.button.addEventListener('blur', () => this.place())
-      view.dom.addEventListener('mousemove', this.onMouseMove)
-      view.dom.addEventListener('mouseleave', this.onMouseLeave)
+      view.scrollDOM.addEventListener('scroll', this.onScroll)
       document.addEventListener('pointerdown', this.onPointerDown, true)
+      document.addEventListener('pointerup', this.onPointerEnd, true)
+      document.addEventListener('pointercancel', this.onPointerEnd, true)
       document.addEventListener('click', this.onClick, true)
       this.place()
     }
@@ -608,9 +631,10 @@ const marginButton = ViewPlugin.fromClass(
     }
 
     destroy(): void {
-      this.view.dom.removeEventListener('mousemove', this.onMouseMove)
-      this.view.dom.removeEventListener('mouseleave', this.onMouseLeave)
+      this.view.scrollDOM.removeEventListener('scroll', this.onScroll)
       document.removeEventListener('pointerdown', this.onPointerDown, true)
+      document.removeEventListener('pointerup', this.onPointerEnd, true)
+      document.removeEventListener('pointercancel', this.onPointerEnd, true)
       document.removeEventListener('click', this.onClick, true)
       this.button.remove()
     }
@@ -634,69 +658,53 @@ const marginButton = ViewPlugin.fromClass(
 
     spot(): Spot | null {
       const { view } = this
-      const { state, contentDOM } = view
-      const value = state.field(requestsField)
-      const { enabled, spans, hover, open } = value
+      const { state, contentDOM, scrollDOM } = view
       const focused = view.dom.contains(view.root.activeElement)
-      const pos = hover ?? open?.pos ?? (focused ? state.selection.main.head : null)
-      if (!enabled || pos === null) return null
+      if (!focused || this.selecting || state.field(requestsField).open) return null
 
-      const block = blockOf(state, spans, pos)
-      if (!block || isTaken(value, block)) return null
+      // Of a selection taller than the editor, the first paragraph in sight
+      const { scrollTop, clientHeight } = scrollDOM
+      const seen = scrollTop - contentDOM.offsetTop
+      const selected = selectedTexts(state).find(
+        ({ from, to }) =>
+          view.lineBlockAt(to).bottom > seen && view.lineBlockAt(from).top < seen + clientHeight
+      )
+      if (!selected) return null
 
-      const { from } = state.doc.line(block.line)
-      const highlighted = spanOfOpen(state, value) === block
-      // Centered on the first line; a highlighted paragraph has padding above its text
-      const offset = highlighted ? 4 : (view.defaultLineHeight - BUTTON_SIZE) / 2
-      const top = contentDOM.offsetTop + view.lineBlockAt(from).top + offset
-      return { from, top: Math.max(0, top), left: contentDOM.offsetLeft + BUTTON_LEFT }
+      // Above the text or, without room there, below it, but always in sight. What is far from the
+      // view is not drawn and has no coordinates
+      const start = view.coordsAtPos(selected.from, 1)
+      const box = scrollDOM.getBoundingClientRect()
+      const above = start ? start.top - BUTTON_GAP - BUTTON_SIZE : -Infinity
+      const end = above < box.top ? view.coordsAtPos(selected.to, -1) : null
+      const top = (end ? end.bottom + BUTTON_GAP : above) - box.top + scrollTop
+      const left = ((end ?? start)?.left ?? 0) - box.left + scrollDOM.scrollLeft
+      const last = contentDOM.offsetLeft + contentDOM.clientWidth - BUTTON_SIZE
+      return {
+        from: selected.from,
+        top: Math.max(scrollTop, Math.min(top, scrollTop + clientHeight - BUTTON_SIZE)),
+        left: Math.max(contentDOM.offsetLeft, Math.min(left, last))
+      }
     }
 
     open(): void {
-      const { state } = this.view
-      const pos = Number(this.button.dataset.from)
-      const value = state.field(requestsField)
-      if (value.open && spanOfOpen(state, value) === blockOf(state, value.spans, pos)) {
-        value.open.host.querySelector('input')?.focus()
-        return
-      }
-      showBox(this.view, pos, null)
+      showBox(this.view, Number(this.button.dataset.from), null)
     }
 
-    hover(pos: number | null): void {
-      if (pos !== this.view.state.field(requestsField).hover) {
-        this.view.dispatch({ effects: setHover.of(pos) })
-      }
-    }
-
-    onMouseMove = (e: MouseEvent): void => {
-      const target = e.target as Element
-      if (this.button.contains(target)) return
-
-      const { view } = this
-      let pos: number | null = null
-      if (!target.closest('[data-request-box]')) {
-        const height = e.clientY - view.documentTop
-        const line = view.lineBlockAtHeight(height)
-        const { spans } = view.state.field(requestsField)
-        if (height >= line.top && height < line.bottom && blockOf(view.state, spans, line.from)) {
-          pos = line.from
-        }
-      }
-
-      // The "+" is taller than a line: don't lose it while the pointer travels to it
-      if (pos === null && this.button.isConnected) {
-        const { top, bottom } = this.button.getBoundingClientRect()
-        const inMargin = e.clientX < view.contentDOM.getBoundingClientRect().left
-        if (inMargin && e.clientY >= top && e.clientY <= bottom) return
-      }
-      this.hover(pos)
-    }
-
-    onMouseLeave = (): void => this.hover(null)
+    onScroll = (): void => this.place()
 
     onPointerDown = (e: PointerEvent): void => {
       this.pressed = e.target as Node
+      if (e.button === 0 && this.view.contentDOM.contains(this.pressed)) {
+        this.selecting = true
+        this.place()
+      }
+    }
+
+    onPointerEnd = (): void => {
+      if (!this.selecting) return
+      this.selecting = false
+      this.place()
     }
 
     // Closes on click, not on press: removing the box earlier would move the text under the mouse
@@ -704,7 +712,7 @@ const marginButton = ViewPlugin.fromClass(
       const origin = (e.detail > 0 && this.pressed) || (e.target as Node)
       this.pressed = null
       const { open } = this.view.state.field(requestsField)
-      if (!open || open.host.contains(origin) || this.button.contains(origin)) return
+      if (!open || open.host.contains(origin)) return
       this.view.dispatch({ effects: closeBox.of(null) })
     }
   }
@@ -717,5 +725,5 @@ export const paragraphRequests: Extension = [
   keepLocked,
   rowLayer,
   lockLayer,
-  marginButton
+  selectionButton
 ]
