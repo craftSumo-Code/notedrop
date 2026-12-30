@@ -40,7 +40,7 @@ test('la vista previa muestra tablas, casillas y notas al pie', async () => {
     await expect(boxes).toHaveCount(2)
     await expect(boxes.nth(0)).toBeChecked()
     await expect(boxes.nth(1)).not.toBeChecked()
-    await expect(boxes.nth(1)).toBeDisabled()
+    await expect(boxes.nth(1)).toBeEnabled()
 
     await expect(preview.getByRole('heading', { name: 'Notas al pie' })).toBeVisible()
     await expect(preview.getByRole('link', { name: '1', exact: true })).not.toHaveAttribute(

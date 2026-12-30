@@ -80,25 +80,22 @@ const robotButton = (page: Page): Locator =>
 const requests = (page: Page): Promise<AgentRequest[]> =>
   page.evaluate(() => window.api.requests.list())
 
-/** The "+" is right above or right below the selected line, without covering it. */
-async function expectPlusBy(page: Page, selected: Locator, side: 'above' | 'below'): Promise<void> {
+/** The "+" is beside the selected line, between its number and its text, without covering them. */
+async function expectPlusBeside(page: Page, selected: Locator): Promise<void> {
   await expect(plus(page)).toHaveCount(1)
   await expect
     .poll(async () => {
       const button = (await plus(page).boundingBox())!
       const target = (await selected.boundingBox())!
-      return side === 'above'
-        ? target.y - (button.y + button.height)
-        : button.y - (target.y + target.height)
+      return Math.abs(button.y + button.height / 2 - (target.y + target.height / 2))
     })
-    .toBeGreaterThanOrEqual(0)
+    .toBeLessThanOrEqual(1.5)
 
   const button = (await plus(page).boundingBox())!
-  const target = (await selected.boundingBox())!
+  const gutters = (await page.locator('.cm-gutters').boundingBox())!
   const content = (await page.locator('.cm-content').boundingBox())!
-  expect(Math.abs(button.y - target.y)).toBeLessThan(40)
-  expect(button.x).toBeGreaterThanOrEqual(content.x - 1)
-  expect(button.x + button.width).toBeLessThanOrEqual(content.x + content.width + 1)
+  expect(button.x).toBeGreaterThanOrEqual(gutters.x + gutters.width)
+  expect(button.x + button.width).toBeLessThanOrEqual(content.x)
 }
 
 test('el + aparece solo al seleccionar texto', async () => {
@@ -113,7 +110,7 @@ test('el + aparece solo al seleccionar texto', async () => {
     // With the keyboard, only part of a line
     await page.keyboard.press('Home')
     for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowRight')
-    await expectPlusBy(page, line(page, 'El buscador'), 'above')
+    await expectPlusBeside(page, line(page, 'El buscador'))
     await page.keyboard.press('ArrowRight')
     await expect(plus(page)).toHaveCount(0)
 
@@ -125,11 +122,16 @@ test('el + aparece solo al seleccionar texto', async () => {
     await expect.poll(() => page.evaluate(() => String(getSelection()).length)).toBeGreaterThan(3)
     await expect(plus(page)).toHaveCount(0)
     await page.mouse.up()
-    await expectPlusBy(page, line(page, 'Última línea'), 'above')
+    await expectPlusBeside(page, line(page, 'Última línea'))
 
-    // The first line has no room above
+    // It can be hit a bit outside of what shows
+    const shown = (await plus(page).boundingBox())!
+    await page.mouse.click(shown.x - 4, shown.y - 2)
+    await expect(field(page)).toBeFocused()
+    await page.keyboard.press('Escape')
+
     await selectLine(line(page, '## Plan'))
-    await expectPlusBy(page, line(page, '## Plan'), 'below')
+    await expectPlusBeside(page, line(page, '## Plan'))
 
     // A selection without text has none
     await line(page, '## Plan').click()
@@ -452,6 +454,15 @@ test('el + queda a la vista aunque la selección no entre en el editor', async (
     await scroller.evaluate((el) => el.scrollTo(0, 3000))
     await expectInSight()
 
+    // Also when only the last pixels of a line are left at the top
+    for (let top = 3001; top <= 3042; top++) {
+      await scroller.evaluate(async (el, y) => {
+        el.scrollTo(0, y)
+        for (let i = 0; i < 3; i++) await new Promise((done) => requestAnimationFrame(done))
+      }, top)
+      expect(await plus(page).count(), `scroll ${top}`).toBe(1)
+    }
+
     // It asks about a paragraph in sight, not about the first of the note
     await plus(page).click()
     await expect(highlighted(page)).toBeInViewport()
@@ -462,6 +473,24 @@ test('el + queda a la vista aunque la selección no entre en el editor', async (
     await page.keyboard.press('ControlOrMeta+a')
     await scroller.evaluate((el) => el.scrollTo(0, 600))
     await expectInSight()
+  })
+})
+
+test('el + se va cuando lo seleccionado sale de la vista, sin perder el foco', async () => {
+  await withNote('palabra '.repeat(1500).trim(), async ({ page, body }) => {
+    const scroller = page.locator('.cm-scroller')
+    await body.press(TEXT_START)
+    await page.keyboard.press('Shift+ArrowRight')
+    await expect(plus(page)).toHaveCount(1)
+    await page.keyboard.press('Tab')
+    await expect(plus(page)).toBeFocused()
+
+    // The paragraph is still in sight, but not the letter
+    await scroller.evaluate((el) => el.scrollTo(0, 300))
+    await expect(plus(page)).toHaveCount(0)
+    await expect(body).toBeFocused()
+    await scroller.evaluate((el) => el.scrollTo(0, 0))
+    await expect(plus(page)).toHaveCount(1)
   })
 })
 
@@ -483,6 +512,7 @@ test('el +, el resaltado y la caja se ven en oscuro y en claro', async () => {
   await withNote(TEXT, async ({ page }) => {
     const themes = {
       dark: {
+        muted: 'rgb(131, 148, 149)',
         paragraph: 'rgb(6, 47, 75)',
         strong: 'rgb(223, 230, 230)',
         violet: 'rgb(90, 95, 184)',
@@ -490,6 +520,7 @@ test('el +, el resaltado y la caja se ven en oscuro y en claro', async () => {
         border: 'rgb(61, 67, 137)'
       },
       light: {
+        muted: 'rgb(85, 105, 112)',
         paragraph: 'rgb(220, 235, 236)',
         strong: 'rgb(7, 54, 66)',
         violet: 'rgb(90, 95, 184)',
@@ -519,6 +550,10 @@ test('el +, el resaltado y la caja se ven en oscuro y en claro', async () => {
     await cancelButton(page).click()
     for (const theme of ['dark', 'light'] as const) {
       await page.emulateMedia({ colorScheme: theme })
+      await title(page).hover()
+      await expect(plus(page)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await expect(plus(page)).toHaveCSS('color', themes[theme].muted)
+      await plus(page).hover()
       await expect(plus(page)).toHaveCSS('background-color', themes[theme].violet)
       await expect(plus(page)).toHaveCSS('color', 'rgb(255, 255, 255)')
     }

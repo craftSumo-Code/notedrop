@@ -228,10 +228,18 @@ body {
   @apply list-none;
 }
 
-/* Disabled checkboxes ignore accent-color, so these are drawn by hand */
+/* Drawn by hand: the locked ones are disabled, and those ignore accent-color */
 .markdown .task-list-item input {
-  @apply mr-0.5 -ml-5 inline-grid size-3.5 -translate-y-px appearance-none place-content-center
-    rounded-sm border border-muted align-middle;
+  @apply relative mr-0.5 -ml-5 inline-grid size-3.5 -translate-y-px appearance-none
+    place-content-center rounded-sm border border-muted align-middle focus-visible:outline-2
+    focus-visible:outline-offset-2 focus-visible:outline-focus enabled:cursor-pointer
+    enabled:hover:border-accent-600 disabled:opacity-60;
+}
+
+/* More room to click than what is drawn */
+.markdown .task-list-item input::after {
+  @apply absolute -inset-1.5;
+  content: '';
 }
 
 .markdown .task-list-item input:checked {
