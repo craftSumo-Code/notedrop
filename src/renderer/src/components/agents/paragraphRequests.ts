@@ -520,7 +520,8 @@ const rowLayer = ViewPlugin.fromClass(
         const { host } = row
         host.style.top = `${top}px`
         host.style.left = `${contentDOM.offsetLeft}px`
-        host.style.width = `${contentDOM.clientWidth}px`
+        // Up to the padding of the scroller, so it shrinks along with the editor
+        host.style.right = '14px'
         host.toggleAttribute('data-request-row', !('status' in row))
         host.toggleAttribute('data-lock-row', 'status' in row)
         if (previous.nextSibling !== host) {
