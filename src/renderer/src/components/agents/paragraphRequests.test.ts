@@ -13,7 +13,7 @@ import {
   markReports,
   paragraphRequests,
   requestsField,
-  selectedText
+  selectedTexts
 } from './paragraphRequests'
 import type { NoteRequest } from './paragraphRequests'
 
@@ -327,34 +327,34 @@ describe('markReports', () => {
 })
 
 describe('el texto seleccionado para pedir algo', () => {
-  const selected = (state: EditorState, anchor: number, head: number): string | null => {
-    const found = selectedText(apply(state, { selection: { anchor, head } }))
-    return found && textOf(state).slice(found.from, found.to)
+  const selected = (state: EditorState, anchor: number, head: number): string[] => {
+    const found = selectedTexts(apply(state, { selection: { anchor, head } }))
+    return found.map((text) => textOf(state).slice(text.from, text.to))
   }
 
   it('sin selección, o sin texto en ella, no hay', () => {
     const state = open(TEXT, [])
 
-    expect(selected(state, 2, 2)).toBeNull()
-    expect(selected(state, from - 2, from)).toBeNull()
+    expect(selected(state, 2, 2)).toEqual([])
+    expect(selected(state, from - 2, from)).toEqual([])
   })
 
-  it('es la parte elegida del primer párrafo, en cualquier sentido', () => {
+  it('es la parte elegida de cada párrafo, en cualquier sentido', () => {
     const state = open(TEXT, [])
 
-    expect(selected(state, 1, 3)).toBe('rr')
-    expect(selected(state, to + 4, from + 3)).toBe(LOCKED.slice(3))
+    expect(selected(state, 1, 3)).toEqual(['rr'])
+    expect(selected(state, to + 4, from + 3)).toEqual([LOCKED.slice(3), 'Ab'])
   })
 
   it('saltea los párrafos que ya tienen un pedido', () => {
-    expect(selected(open(), from, to)).toBeNull()
-    expect(selected(open(), from, TEXT.length)).toBe('Abajo')
+    expect(selected(open(), from, to)).toEqual([])
+    expect(selected(open(), from, TEXT.length)).toEqual(['Abajo'])
   })
 
   it('en la papelera no hay', () => {
     const state = open(TEXT, [])
     const trashed = apply(state, { effects: configureRequests.of({ enabled: false, items: [] }) })
 
-    expect(selected(trashed, 0, 3)).toBeNull()
+    expect(selected(trashed, 0, 3)).toEqual([])
   })
 })

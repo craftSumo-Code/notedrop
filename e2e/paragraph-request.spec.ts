@@ -10,7 +10,7 @@ import {
   type Page
 } from '@playwright/test'
 import type { AgentRequest, Api } from '../src/shared/types'
-import { TEXT_END, editorText, selectLine } from './editor-text'
+import { TEXT_END, TEXT_START, editorText, selectLine } from './editor-text'
 import { appEnv } from './env'
 
 // The window of the app, as the code run with page.evaluate sees it
@@ -407,6 +407,61 @@ test('lo escrito en la caja no se pierde al scrollear lejos en una nota larga', 
     await scroller.evaluate((el) => el.scrollTo(0, 0))
     await expect(field(page)).toHaveValue('no perder')
     await expect(highlighted(page)).toHaveText(['arriba'])
+  })
+})
+
+test('al editar un pedido con el cursor lejos, lo escrito vuelve al scrollear', async () => {
+  const text = ['arriba', ...Array.from({ length: 300 }, (_, i) => `renglón ${i}`)].join('\n\n')
+  await withNote(text, async ({ page, body }) => {
+    const scroller = page.locator('.cm-scroller')
+    await body.press(TEXT_START)
+    await selectLine(line(page, 'arriba'))
+    await plus(page).click()
+    await field(page).fill('Resumí')
+    await page.keyboard.press('Enter')
+    await expect(field(page)).toHaveCount(0)
+
+    // The editor stops drawing what is far from the caret and from the view
+    await body.press(TEXT_END)
+    await scroller.evaluate((el) => el.scrollTo(0, 0))
+    await page.getByRole('button', { name: 'Editar', exact: true }).click()
+    await field(page).fill('no perder')
+    await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight))
+    await expect(field(page)).toHaveCount(0)
+    await scroller.evaluate((el) => el.scrollTo(0, 0))
+    await expect(field(page)).toHaveValue('no perder')
+  })
+})
+
+test('el + queda a la vista aunque la selección no entre en el editor', async () => {
+  const paragraphs = Array.from({ length: 300 }, (_, i) => `renglón ${i}`).join('\n\n')
+  await withNote(paragraphs, async ({ page, body }) => {
+    const scroller = page.locator('.cm-scroller')
+    const expectInSight = async (): Promise<void> => {
+      await expect
+        .poll(async () => {
+          const button = await plus(page).boundingBox()
+          const box = (await scroller.boundingBox())!
+          return !!button && button.y >= box.y && button.y + button.height <= box.y + box.height + 1
+        })
+        .toBe(true)
+    }
+    await expect(line(page, 'renglón 299')).toBeInViewport()
+    await page.keyboard.press('ControlOrMeta+a')
+    await expectInSight()
+    await scroller.evaluate((el) => el.scrollTo(0, 3000))
+    await expectInSight()
+
+    // It asks about a paragraph in sight, not about the first of the note
+    await plus(page).click()
+    await expect(highlighted(page)).toBeInViewport()
+    await page.keyboard.press('Escape')
+
+    // A single paragraph taller than the editor
+    await body.fill('palabra '.repeat(1500).trim())
+    await page.keyboard.press('ControlOrMeta+a')
+    await scroller.evaluate((el) => el.scrollTo(0, 600))
+    await expectInSight()
   })
 })
 

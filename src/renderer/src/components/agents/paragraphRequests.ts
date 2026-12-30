@@ -110,20 +110,18 @@ function spanOfOpen(state: EditorState, { spans, marks, open }: RequestsState): 
   return mark && spanOf(spans, mark)
 }
 
-/** The first paragraph with selected text that can still be asked about, and that text. */
-export function selectedText(state: EditorState): { from: number; to: number } | null {
+/** The selected text of each paragraph that can still be asked about, in order. */
+export function selectedTexts(state: EditorState): { from: number; to: number }[] {
   const value = state.field(requestsField)
   const { from, to } = state.selection.main
-  if (!value.enabled || from === to) return null
+  if (!value.enabled || from === to) return []
 
-  for (const span of value.spans) {
+  return value.spans.flatMap((span) => {
     const start = Math.max(from, span.from)
     const end = Math.min(to, span.to)
-    if (start < end && state.sliceDoc(start, end).trim() && !isTaken(value, span)) {
-      return { from: start, to: end }
-    }
-  }
-  return null
+    const asks = start < end && state.sliceDoc(start, end).trim() && !isTaken(value, span)
+    return asks ? [{ from: start, to: end }] : []
+  })
 }
 
 function isTaken({ spans, marks }: RequestsState, span: Span): boolean {
@@ -619,6 +617,7 @@ const selectionButton = ViewPlugin.fromClass(
       this.button.addEventListener('mousedown', (e) => e.preventDefault())
       this.button.addEventListener('click', () => this.open())
       this.button.addEventListener('blur', () => this.place())
+      view.scrollDOM.addEventListener('scroll', this.onScroll)
       document.addEventListener('pointerdown', this.onPointerDown, true)
       document.addEventListener('pointerup', this.onPointerEnd, true)
       document.addEventListener('pointercancel', this.onPointerEnd, true)
@@ -631,6 +630,7 @@ const selectionButton = ViewPlugin.fromClass(
     }
 
     destroy(): void {
+      this.view.scrollDOM.removeEventListener('scroll', this.onScroll)
       document.removeEventListener('pointerdown', this.onPointerDown, true)
       document.removeEventListener('pointerup', this.onPointerEnd, true)
       document.removeEventListener('pointercancel', this.onPointerEnd, true)
@@ -661,23 +661,36 @@ const selectionButton = ViewPlugin.fromClass(
       const focused = view.dom.contains(view.root.activeElement)
       if (!focused || this.selecting || state.field(requestsField).open) return null
 
-      const selected = selectedText(state)
-      const start = selected && view.coordsAtPos(selected.from, 1)
-      if (!selected || !start) return null
+      // Of a selection taller than the editor, the first paragraph in sight
+      const { scrollTop, clientHeight } = scrollDOM
+      const seen = scrollTop - contentDOM.offsetTop
+      const selected = selectedTexts(state).find(
+        ({ from, to }) =>
+          view.lineBlockAt(to).bottom > seen && view.lineBlockAt(from).top < seen + clientHeight
+      )
+      if (!selected) return null
 
-      // Above the text or, without room there, below it
+      // Above the text or, without room there, below it, but always in sight. What is far from the
+      // view is not drawn and has no coordinates
+      const start = view.coordsAtPos(selected.from, 1)
       const box = scrollDOM.getBoundingClientRect()
-      const above = start.top - BUTTON_GAP - BUTTON_SIZE
+      const above = start ? start.top - BUTTON_GAP - BUTTON_SIZE : -Infinity
       const end = above < box.top ? view.coordsAtPos(selected.to, -1) : null
-      const top = (end ? end.bottom + BUTTON_GAP : above) - box.top + scrollDOM.scrollTop
-      const left = (end ?? start).left - box.left + scrollDOM.scrollLeft
+      const top = (end ? end.bottom + BUTTON_GAP : above) - box.top + scrollTop
+      const left = ((end ?? start)?.left ?? 0) - box.left + scrollDOM.scrollLeft
       const last = contentDOM.offsetLeft + contentDOM.clientWidth - BUTTON_SIZE
-      return { from: selected.from, top: Math.max(0, top), left: Math.min(left, last) }
+      return {
+        from: selected.from,
+        top: Math.max(scrollTop, Math.min(top, scrollTop + clientHeight - BUTTON_SIZE)),
+        left: Math.max(contentDOM.offsetLeft, Math.min(left, last))
+      }
     }
 
     open(): void {
       showBox(this.view, Number(this.button.dataset.from), null)
     }
+
+    onScroll = (): void => this.place()
 
     onPointerDown = (e: PointerEvent): void => {
       this.pressed = e.target as Node
