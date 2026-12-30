@@ -78,3 +78,14 @@ test('cambiar el título con un filtro puesto no cierra la nota', async () => {
   await search.fill('zzz')
   await expect(items).toHaveCount(0)
 })
+
+test('duplicar una nota que ya no coincide con el filtro abre la copia', async () => {
+  await page.getByRole('textbox', { name: 'Buscar notas', exact: true }).fill('deploy')
+  await items.first().getByRole('button').click()
+  await title.fill('Pasos')
+  await page.getByRole('button', { name: 'Más acciones', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Duplicar', exact: true }).click()
+
+  await expect(title).toHaveValue('Pasos (copia)')
+  await expect(items).toHaveCount(5)
+})

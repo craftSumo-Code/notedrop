@@ -791,7 +791,10 @@ function App(): React.JSX.Element {
     const body = unsaved ? apply(unsaved.changes.body) : note.body
     if (unsaved) pending.set(note.id, { ...unsaved, changes: { ...unsaved.changes, body } })
     setNotes((list) => withSaved(list, note.id, { body, updatedAt: note.updatedAt }))
-    if (shownNoteId.current === note.id) textRef.current?.replaceText(apply)
+    if (shownNoteId.current === note.id) {
+      setEditedInSearch(note.id)
+      textRef.current?.replaceText(apply)
+    }
     // The lines of the others moved with the text
     if (!(await reloadRequests())) {
       setRequests((list) => list.map((r) => (r.id === id ? request : r)))
@@ -858,6 +861,7 @@ function App(): React.JSX.Element {
       }
       setNotes((list) => [copy, ...list])
       setSelectedId(copy.id)
+      setQuery('')
       setHistory((h) => push(h, { view: selected, noteId: copy.id }))
     } catch {
       // Si falla, la lista queda como estaba.
