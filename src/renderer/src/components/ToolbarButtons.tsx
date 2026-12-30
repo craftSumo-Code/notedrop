@@ -22,7 +22,12 @@ export function ExpandButton({ expanded, onToggle }: ExpandProps): React.JSX.Ele
         aria-pressed={expanded}
         onClick={onToggle}
       >
-        {expanded ? <ArrowsInSimpleIcon size={20} /> : <ArrowsOutSimpleIcon size={20} />}
+        {/* duotone puts a filled square behind these two arrows */}
+        {expanded ? (
+          <ArrowsInSimpleIcon size={20} weight="regular" />
+        ) : (
+          <ArrowsOutSimpleIcon size={20} weight="regular" />
+        )}
       </button>
     </Tooltip>
   )
