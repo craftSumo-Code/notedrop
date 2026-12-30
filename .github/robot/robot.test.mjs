@@ -114,6 +114,13 @@ test('cuenta la última corrida de cada workflow', async () => {
   assert.equal(pedidos.unidos.length, 1)
 })
 
+test('no cuenta como prueba el workflow que sigue la revisión', async () => {
+  const revision = (conclusion) => corrida(conclusion, { path: '.github/workflows/revision.yml' })
+  const { github, pedidos } = githubCon({ corridas: [corrida('success'), revision('skipped')] })
+  await unirRevisados({ github, context, core })
+  assert.equal(pedidos.unidos.length, 1)
+})
+
 const quedanAfuera = {
   'en rojo': { corridas: [corrida('failure')] },
   'con pruebas canceladas': { corridas: [corrida('cancelled')] },

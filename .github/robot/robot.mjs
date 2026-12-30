@@ -3,6 +3,7 @@ const ETIQUETA = 'revisado'
 const REVISION = 'Revisión del PR'
 const BASE = 'Rama de destino'
 const PRUEBAS = 'ci.yml'
+const SEGUIMIENTO = 'revision.yml'
 const INSTALADORES = 'instaladores.yml'
 
 const esPropio = (pr, repo) => pr.head.repo?.full_name === `${repo.owner}/${repo.repo}`
@@ -39,6 +40,7 @@ async function pruebasEnVerde({ github, repo, sha }) {
   })
   const ultimas = new Map()
   for (const corrida of data.workflow_runs) {
+    if (corrida.path === `.github/workflows/${SEGUIMIENTO}`) continue // no es una prueba
     const anterior = ultimas.get(corrida.path)
     if (!anterior || corrida.created_at > anterior.created_at) ultimas.set(corrida.path, corrida)
   }

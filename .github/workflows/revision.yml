@@ -1,0 +1,56 @@
+name: Revisión
+
+# Lleva la cuenta de qué commit se revisó. Cuando termina, Robot mira si puede unir el PR.
+# Usa pull_request porque GitHub bloquea pull_request_target en los repositorios públicos.
+# Un PR de un fork recibe un permiso de solo lectura, y además aquí no se atiende.
+on:
+  pull_request:
+    types: [labeled, ready_for_review, synchronize, reopened, edited]
+
+permissions: {}
+
+jobs:
+  anotar-revision:
+    name: Anotar qué commit se revisó
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.action == 'labeled' && github.event.label.name == 'revisado'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+          persist-credentials: false
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const robot = await import(`${process.env.GITHUB_WORKSPACE}/.github/robot/robot.mjs`)
+            await robot.anotarRevision({ github, context })
+
+  nueva-revision:
+    name: Pedir otra revisión si cambió el PR
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository
+      && (contains(fromJSON('["synchronize", "reopened"]'), github.event.action)
+      || (github.event.action == 'edited' && github.event.changes.base))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: master
+          persist-credentials: false
+      - uses: actions/github-script@v9
+        with:
+          script: |
+            const robot = await import(`${process.env.GITHUB_WORKSPACE}/.github/robot/robot.mjs`)
+            await robot.pedirNuevaRevision({ github, context })
