@@ -206,6 +206,8 @@ function App(): React.JSX.Element {
   const [selected, setSelected] = useState('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+  // Editing a note must not take it out of the search it was found with
+  const [editedInSearch, setEditedInSearch] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   const [saveFailed, setSaveFailed] = useState(false)
   const [sidebarVisible, setSidebarVisible] = useState(savedVisible)
@@ -242,11 +244,13 @@ function App(): React.JSX.Element {
   const [pending] = useState(() => createPendingSaves<Pending>())
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const textRef = useRef<MarkdownEditorHandle>(null)
+  const titleRef = useRef<HTMLInputElement>(null)
+  const createdNoteId = useRef<string | null>(null)
   const shownNoteId = useRef<string | undefined>(undefined)
   const selectedNotebook = notebooks.find((nb) => nb.id === selected)
   const selectedTag = tags.find((t) => t.id === selected)
   const viewNotes = notesIn(notes, selected, notebooks, selectedNotebook, selectedTag)
-  const visibleNotes = sortNotes(searchNotes(viewNotes, query), sort)
+  const visibleNotes = sortNotes(searchNotes(viewNotes, query, editedInSearch), sort)
   const selectedNote = visibleNotes.find((n) => n.id === selectedId)
   const agentView = agentViewFromKey(selected)
   const templatesOpen = selected === TEMPLATES_VIEW
@@ -264,6 +268,11 @@ function App(): React.JSX.Element {
 
   useLayoutEffect(() => {
     shownNoteId.current = selectedNote?.id
+    // A new note starts by its title, ready to type
+    if (createdNoteId.current !== null && createdNoteId.current === selectedNote?.id) {
+      createdNoteId.current = null
+      titleRef.current?.focus()
+    }
   })
 
   useLayoutEffect(() => {
@@ -446,6 +455,7 @@ function App(): React.JSX.Element {
       }
     }
     pending.set(selectedNote.id, { changes: next, moves, removals })
+    setEditedInSearch(selectedNote.id)
     setNotes((list) => list.map((n) => (n.id === selectedNote.id ? { ...n, ...next } : n)))
     // Shown right away: the editor can be rebuilt before the save
     if (moves.size > 0) {
@@ -472,6 +482,7 @@ function App(): React.JSX.Element {
     if (status) {
       note = await window.api.notes.status(note.id, status)
     }
+    createdNoteId.current = note.id
     setNotes((list) => [note, ...list])
     setSelected(view)
     setSelectedId(note.id)
@@ -498,7 +509,13 @@ function App(): React.JSX.Element {
     }
   }
 
+  const handleSearch = (text: string): void => {
+    setQuery(text)
+    setEditedInSearch(null)
+  }
+
   const handleOpenNote = (id: string): void => {
+    if (id !== selectedId) setEditedInSearch(null)
     setSelectedId(id)
     setHistory((h) => push(h, { view: selected, noteId: id }))
   }
@@ -774,7 +791,10 @@ function App(): React.JSX.Element {
     const body = unsaved ? apply(unsaved.changes.body) : note.body
     if (unsaved) pending.set(note.id, { ...unsaved, changes: { ...unsaved.changes, body } })
     setNotes((list) => withSaved(list, note.id, { body, updatedAt: note.updatedAt }))
-    if (shownNoteId.current === note.id) textRef.current?.replaceText(apply)
+    if (shownNoteId.current === note.id) {
+      setEditedInSearch(note.id)
+      textRef.current?.replaceText(apply)
+    }
     // The lines of the others moved with the text
     if (!(await reloadRequests())) {
       setRequests((list) => list.map((r) => (r.id === id ? request : r)))
@@ -841,6 +861,7 @@ function App(): React.JSX.Element {
       }
       setNotes((list) => [copy, ...list])
       setSelectedId(copy.id)
+      setQuery('')
       setHistory((h) => push(h, { view: selected, noteId: copy.id }))
     } catch {
       // Si falla, la lista queda como estaba.
@@ -1039,7 +1060,7 @@ function App(): React.JSX.Element {
             notebooks={notebooks}
             selectedId={selectedId}
             query={query}
-            onSearch={setQuery}
+            onSearch={handleSearch}
             onSelect={handleOpenNote}
             onCreate={handleCreate}
             sort={sort}
@@ -1079,6 +1100,7 @@ function App(): React.JSX.Element {
           />
         ) : (
           <Editor
+            titleRef={titleRef}
             textRef={textRef}
             note={selectedNote}
             // The Inbox always exists: without notebooks, nothing has loaded yet
