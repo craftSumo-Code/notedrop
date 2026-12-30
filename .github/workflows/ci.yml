@@ -6,6 +6,8 @@ on:
   pull_request:
   # Instaladores las corre antes de preparar una versión
   workflow_call:
+  # El robot las pide en master después de unir un PR
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -32,6 +34,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: node --test .github/robot/robot.test.mjs
 
   e2e:
     name: Pruebas de la app (Playwright)

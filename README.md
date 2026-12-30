@@ -72,7 +72,7 @@ pnpm dev
 | `pnpm test:e2e`  | Compila la app y la prueba con Playwright   |
 | `pnpm format`    | Da formato al código con Prettier           |
 
-GitHub Actions corre el lint, los tipos y las dos suites de pruebas en cada pull request y en cada cambio de `master`.
+GitHub Actions corre el lint, los tipos y las dos suites de pruebas en cada pull request y en cada cambio de `master`. Las del robot se corren con `node --test .github/robot/robot.test.mjs`.
 
 ### Estructura
 
@@ -81,6 +81,18 @@ GitHub Actions corre el lint, los tipos y las dos suites de pruebas en cada pull
 - `src/renderer`: interfaz en React y Tailwind CSS.
 - `src/shared`: tipos y plantillas compartidos.
 - `e2e`: pruebas de la app completa.
+
+## Cómo entra un cambio a `master`
+
+1. Se abre un pull request y corren las pruebas.
+2. Alguien distinto de quien lo escribió lo revisa y, si está bien, le pone la etiqueta `revisado`.
+3. Con la etiqueta y todas las pruebas en verde, el robot lo une solo. En rojo no lo une.
+
+La revisión vale solo para el commit revisado: si entra otro, el robot quita la etiqueta y hay que revisar de nuevo. Para frenar un pull request, sacale la etiqueta o pasalo a borrador.
+
+Se unen a mano los que cambian algo en `.github/` y los que vienen de un fork. El robot no controla quién pone la etiqueta, y GitHub no bloquea `master`: unir a mano un pull request en rojo sigue siendo posible, y no hay que hacerlo.
+
+Si uno revisado no entra, el motivo está en la última corrida de [Robot](https://github.com/craftSumo-Code/notedrop/actions/workflows/robot.yml).
 
 ## Publicar una versión
 

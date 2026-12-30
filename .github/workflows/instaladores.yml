@@ -1,6 +1,7 @@
 name: Instaladores
 
 on:
+  # A mano, o desde el robot cuando une un PR que sube la versión
   workflow_dispatch:
   # Al subir el número de versión en master, deja la versión nueva como borrador en Releases
   push:
