@@ -2,6 +2,8 @@ export type ListEdit = { text: string; caret: number }
 
 // indent, number + delimiter, bullet, separator
 export const ITEM = /^([ \t]*)(?:(\d+)([.)])|([-*+]))([ \t]+)/
+// The checkbox of a task, at the start of its item
+const CHECKBOX = /^\[[ xX]\](?=[ \t]|$)/
 
 function renumber(lines: string[], indent: string, from: number): string[] {
   let next = from
@@ -22,8 +24,9 @@ function renumber(lines: string[], indent: string, from: number): string[] {
 /**
  * Enter inside a list item ("1. x", "- x"): continues the list with the next
  * marker, renumbering the following items of the same level. On an empty item
- * it removes the marker instead. Returns null when the caret is not in a list
- * item (or sits inside its marker), so the default Enter applies.
+ * it removes the marker instead. After a task comes another one, unchecked. Returns
+ * null when the caret is not in a list item (or sits inside its marker), so
+ * the default Enter applies.
  */
 export function continueList(text: string, caret: number): ListEdit | null {
   const lineStart = text.slice(0, caret).lastIndexOf('\n') + 1
@@ -34,7 +37,12 @@ export function continueList(text: string, caret: number): ListEdit | null {
   const item = ITEM.exec(line)
   if (!item || caret - lineStart < item[0].length) return null
 
-  if (line.slice(item[0].length).trim() === '') {
+  // Before its checkbox, a task is split as any other item
+  const checkbox = CHECKBOX.exec(line.slice(item[0].length))?.[0] ?? ''
+  const prefix = item[0].length + checkbox.length
+  const isTask = checkbox !== '' && caret - lineStart >= prefix
+
+  if (line.slice(isTask ? prefix : item[0].length).trim() === '') {
     return { text: text.slice(0, lineStart) + text.slice(lineEnd), caret: lineStart }
   }
 
@@ -42,7 +50,7 @@ export function continueList(text: string, caret: number): ListEdit | null {
   const ordered = num !== undefined
   const nextNumber = ordered ? Number(num) + 1 : 0
   const marker = ordered ? `${nextNumber}${delimiter}` : bullet
-  const insert = `\n${indent}${marker}${separator}`
+  const insert = `\n${indent}${marker}${separator}${isTask ? '[ ] ' : ''}`
 
   let rest = text.slice(lineEnd)
   if (ordered) {

@@ -36,6 +36,16 @@ test('Enter en una lista enumerada sigue con el próximo número y sale en un í
 
     await page.keyboard.press('Enter')
     await expect.poll(() => editorText(body)).toBe('1. uno\n2. dos\n')
+
+    // A task is followed by another one
+    await page.keyboard.type('/tarea')
+    await expect(menu).toBeVisible()
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('pan')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => editorText(body)).toBe('1. uno\n2. dos\n- [ ] pan\n- [ ] ')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => editorText(body)).toBe('1. uno\n2. dos\n- [ ] pan\n')
   } finally {
     await app?.close()
     rmSync(dir, { recursive: true, force: true })

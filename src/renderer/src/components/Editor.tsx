@@ -33,6 +33,8 @@ import DraftsBar from './agents/DraftsBar'
 import WorkingBar from './agents/WorkingBar'
 import { countWorking, draftSummary } from '../lib/agentViews'
 import type { MarkReport } from '../lib/requestMarks'
+import { draftsAfterTask, lockedLines, setTask } from '../lib/toggleTask'
+import type { TaskPlace } from '../lib/toggleTask'
 import ContextMenu from './ContextMenu'
 import type { MenuEntry } from './ContextMenu'
 import { ExpandButton, NavButtons } from './ToolbarButtons'
@@ -231,6 +233,16 @@ export default function Editor({
   const pendingRequests = requests.filter(
     (r) => r.noteId === note.id && r.status !== 'accepted' && r.status !== 'discarded'
   )
+  const toggleTask = (place: TaskPlace, done: boolean): void => {
+    // With the editor on screen the change goes through it, so it can be undone there
+    if (view === 'split') {
+      textRef.current?.editText((text) => setTask(text, place, done))
+      return
+    }
+    const body = setTask(note.body, place, done)
+    if (body === note.body) return
+    onChange({ body }, draftsAfterTask(note.body, body, place, pendingRequests))
+  }
   const withBars = view !== 'preview' && note.deletedAt === null
   const summary = withBars ? draftSummary(drafts, note.id) : null
 
@@ -453,7 +465,11 @@ export default function Editor({
                 <InfoItem icon={ClockIcon} label="Creada" value={fullDate(note.createdAt)} />
                 <InfoItem icon={NotePencilIcon} label="Editada" value={fullDate(note.updatedAt)} />
               </div>
-              <Preview body={note.body} />
+              <Preview
+                body={note.body}
+                isLocked={lockedLines(note.body, pendingRequests)}
+                onToggleTask={toggleTask}
+              />
             </div>
           )}
         </div>

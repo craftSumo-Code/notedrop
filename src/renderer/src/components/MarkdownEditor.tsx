@@ -55,6 +55,8 @@ export type MarkdownEditorHandle = {
    * put and it can be undone.
    */
   replaceText: (change: (text: string) => string) => void
+  /** Changes the text as if it was typed, but from outside: it is reported and can be undone. */
+  editText: (change: (text: string) => string) => void
 }
 
 export type ParagraphRequests = {
@@ -241,6 +243,18 @@ export default function MarkdownEditor({
       replaceText: (change) => {
         const view = viewRef.current
         view?.dispatch(replaceText(view.state, change(view.state.doc.toString())))
+      },
+      editText: (change) => {
+        const view = viewRef.current
+        if (!view) return
+        const text = view.state.doc.toString()
+        const next = change(text)
+        if (next === text) return
+        view.dispatch({
+          changes: textChange(text, next),
+          userEvent: 'input.outside',
+          annotations: isolateHistory.of('full')
+        })
       }
     }),
     []
@@ -365,6 +379,11 @@ export default function MarkdownEditor({
               return
             }
             onChangeRef.current(view.state.doc.toString(), markReports(state))
+            // The "/" menu is only for what is typed in the editor
+            if (transactions.some((tr) => tr.isUserEvent('input.outside'))) {
+              setSlash(null)
+              return
+            }
             update(view)
           }),
           theme
