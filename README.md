@@ -6,7 +6,7 @@ Aplicación de escritorio para tomar notas en Markdown. Las notas se guardan en 
 
 ## Qué hace
 
-- **Editor Markdown** con vista previa, vista dividida, listas que se continúan solas y un menú `/` para insertar títulos, tareas, tablas, enlaces y más.
+- **Editor Markdown** con números de línea, vista previa, vista dividida, listas que se continúan solas y un menú `/` para insertar títulos, tareas, tablas, enlaces y más.
 - **Notebooks anidados**, que se pueden mover, renombrar y borrar.
 - **Plantillas** para empezar una nota (reunión, reporte de bug, decisión, plan del día) o un notebook con la estructura ya armada.
 - **Inbox**, el notebook que siempre está: ahí van las notas nuevas creadas sin elegir un notebook.

@@ -21,6 +21,7 @@ import { EditorView, keymap } from '@codemirror/view'
 import { textareaKeymap } from '../lib/editorKeys'
 import { doneTasks } from '../lib/doneTasks'
 import { externalChange, replaceText, textChange } from '../lib/editorText'
+import { lineNumbers } from '../lib/lineNumbers'
 import { continueList } from '../lib/lists'
 import { applyCommand, filterCommands, slashQuery } from '../lib/slash'
 import type { SlashCommand } from '../lib/slash'
@@ -81,9 +82,22 @@ const theme = EditorView.theme({
     fontFamily: 'inherit',
     lineHeight: 'inherit',
     overflow: 'auto',
-    // Room for the "+" of the paragraphs and for their highlight, which sticks out 14px
-    padding: '0 14px 0 52px'
+    // The highlight of the paragraphs sticks out 14px
+    padding: '8px 14px 8px 0'
   },
+  '.cm-gutters': {
+    // Covers the vertical padding of the scroller too
+    boxSizing: 'content-box',
+    margin: '-8px 52px -8px 0', // Room for the "+" of the paragraphs
+    padding: '8px 0',
+    border: 'none',
+    borderRight: '1px solid var(--color-border)',
+    backgroundColor: 'var(--color-surface)',
+    color: 'var(--color-muted)'
+  },
+  '.cm-lineNumbers .cm-gutterElement': { padding: '0 8px' },
+  '.cm-activeLineGutter': { backgroundColor: 'transparent' },
+  '&.cm-focused .cm-activeLineGutter': { color: 'var(--color-strong)', fontWeight: '700' },
   '.cm-content': {
     minHeight: '100%',
     padding: '0',
@@ -121,7 +135,7 @@ function inLocked(state: EditorState, pos: number): boolean {
 }
 
 /**
- * Markdown editor with a "/" command menu under the caret, a "+" beside each paragraph and the
+ * Markdown editor with numbered lines, a "/" command menu under the caret, a "+" beside each paragraph and the
  * requests of the note under theirs. The paragraphs of the sent ones can't be changed.
  */
 export default function MarkdownEditor({
@@ -334,6 +348,7 @@ export default function MarkdownEditor({
           menuAttributes.of(menuState(undefined)),
           paragraphRequests,
           doneTasks,
+          lineNumbers,
           EditorView.updateListener.of(({ view, state, startState, docChanged, transactions }) => {
             const { open } = state.field(requestsField)
             if (open?.host !== startState.field(requestsField).open?.host) setBox(open)
@@ -370,12 +385,11 @@ export default function MarkdownEditor({
   }, [activeId])
 
   return (
-    // It also takes part of the side padding of the column, so the margins cost the text less
-    <div className="relative -mr-1.5 -ml-3 h-full">
+    <div className="relative h-full">
       {/* Size containment keeps a long text from stretching the grid row of the split view */}
       <div
         ref={hostRef}
-        className="flex h-full min-h-[60vh] flex-col font-mono text-13 leading-[21px] text-fg [contain:size]"
+        className="flex h-full min-h-[60vh] flex-col overflow-hidden rounded-lg border border-border font-mono text-13 leading-[21px] text-fg [contain:size]"
       />
       {box &&
         createPortal(
