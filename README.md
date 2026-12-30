@@ -85,7 +85,7 @@ GitHub Actions corre el lint, los tipos y las dos suites de pruebas en cada pull
 ## Cómo entra un cambio a `master`
 
 1. Se abre un pull request y corren las pruebas.
-2. Alguien distinto de quien lo escribió lo revisa y, si está bien, le pone la etiqueta `revisado`.
+2. Alguien distinto de quien lo escribió lo revisa y, si está bien, le pone la etiqueta `revisado`. Si tiene conflictos, hay que resolverlos antes de etiquetarlo.
 3. Con la etiqueta y todas las pruebas en verde, el robot lo une solo. En rojo no lo une.
 
 La revisión vale solo para el commit revisado: si entra otro, el robot quita la etiqueta y hay que revisar de nuevo. Si cambia la rama de destino, además hace falta un commit nuevo, para repetir las pruebas. Para frenar un pull request, sacale la etiqueta o pasalo a borrador.
