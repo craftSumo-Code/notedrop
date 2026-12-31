@@ -8,42 +8,43 @@ function example(title: string, body: string): NotebookExample {
   return { title: `Ejemplo: ${title}`, body: `${body}\n${HINT}\n` }
 }
 
+/** They talk about an online store, so they can't be taken for features of noteDrop. */
 export const productExamples = {
   features: example(
-    'Exportar notas a PDF',
+    'Guardar productos en favoritos',
     `## Problema
 
-Para compartir una nota con alguien que no usa la app hay que copiar el texto a mano, y se pierde el formato.
+Quien mira varios productos antes de decidirse tiene que buscarlos de nuevo cada vez que entra a la tienda.
 
 ## Propuesta
 
-Agregar **Exportar a PDF** al menú de la nota. El archivo sale con el mismo aspecto que la vista previa.
+Agregar un corazón en cada producto y una página **Mis favoritos** con los que se marcaron.
 
 ## Criterios de aceptación
 
-- [ ] La opción aparece en el menú de cada nota
-- [ ] Se respetan los títulos, las listas y las tablas
-- [ ] Si falla, se muestra un aviso y la nota no cambia
+- [ ] El corazón aparece en la lista y en la página del producto
+- [ ] Los favoritos siguen ahí al volver a entrar
+- [ ] Un producto agotado se ve en la página, con un aviso
 
 ## Fuera de alcance
 
-- Exportar varias notas a la vez
+- Compartir la lista con otra persona
 `
   ),
   bugs: example(
-    'La búsqueda no encuentra palabras con tilde',
+    'La búsqueda no encuentra "Lámpara" si se escribe sin tilde',
     `- **Versión:** 1.4.0
-- **Sistema:** macOS 15
+- **Sistema:** Chrome en Windows
 - **Gravedad:** media
 
 ## Pasos para reproducirlo
 
-1. Crear una nota con el título "Reunión".
-2. Escribir "reunion" en el buscador.
+1. Entrar a la tienda.
+2. Escribir "lampara" en el buscador.
 
 ## Resultado esperado
 
-La nota aparece en la lista.
+Aparecen las lámparas.
 
 ## Resultado obtenido
 
@@ -51,50 +52,50 @@ La lista queda vacía.
 
 ## Notas
 
-Con "reunión", con tilde, sí aparece.
+Con "lámpara", con tilde, sí aparecen.
 `
   ),
   performance: example(
-    'La lista tarda en abrir con muchas notas',
+    'El catálogo tarda en abrir',
     `## Qué se nota
 
-Con 5.000 notas, la lista tarda más de un segundo en aparecer.
+Con 5.000 productos, el catálogo tarda más de un segundo en aparecer.
 
 ## Mediciones
 
-| Caso        | Antes    | Objetivo | Después |
-| ----------- | -------- | -------- | ------- |
-| 500 notas   | 120 ms   | 100 ms   |         |
-| 5.000 notas | 1.400 ms | 200 ms   |         |
+| Caso            | Antes    | Objetivo | Después |
+| --------------- | -------- | -------- | ------- |
+| 500 productos   | 120 ms   | 100 ms   |         |
+| 5.000 productos | 1.400 ms | 200 ms   |         |
 
 ## Causa probable
 
-Se dibujan todas las filas, aunque solo se vean veinte.
+Se cargan todas las fotos, aunque solo se vean veinte.
 
 ## Qué probar
 
-- [ ] Dibujar solo las filas visibles
+- [ ] Cargar solo las fotos visibles
 - [ ] Medir de nuevo con los mismos datos
 `
   ),
   experiments: example(
-    'Mostrar una guía en el primer uso',
+    'Mostrar el costo de envío desde el principio',
     `## Hipótesis
 
-Si mostramos una guía de tres pasos al abrir la app, más personas van a crear su primera nota.
+Si mostramos el costo de envío en la página del producto, más personas van a terminar la compra.
 
 ## Cómo lo probamos
 
 - **Duración:** dos semanas
-- **Quiénes:** la mitad de las personas nuevas ve la guía
-- **Qué medimos:** cuántas crean una nota el primer día
+- **Quiénes:** la mitad de las visitas ve el costo desde el principio
+- **Qué medimos:** cuántas compras empezadas se terminan
 
 ## Resultado
 
-| Grupo    | Personas | Crearon una nota |
-| -------- | -------- | ---------------- |
-| Con guía |          |                  |
-| Sin guía |          |                  |
+| Grupo           | Compras empezadas | Compras terminadas |
+| --------------- | ----------------- | ------------------ |
+| Con el costo    |                   |                    |
+| Sin el costo    |                   |                    |
 
 ## Conclusión
 
@@ -123,23 +124,23 @@ Las pruebas actuales pasan sin cambios y los diálogos se ven igual que antes.
 `
   ),
   testing: example(
-    'Crear y borrar una nota',
+    'Agregar y quitar productos del carrito',
     `## Qué se prueba
 
-Que una nota se pueda crear, borrar y recuperar sin perder el texto.
+Que el carrito muestre siempre los productos y el total correctos.
 
 ## Casos
 
-| Caso              | Pasos                     | Resultado esperado     |
-| ----------------- | ------------------------- | ---------------------- |
-| Crear una nota    | Nueva nota, escribir      | Aparece en la lista    |
-| Borrar una nota   | Mover a la papelera       | Sale de la lista       |
-| Recuperar la nota | Restaurar de la papelera  | Vuelve con su texto    |
+| Caso                 | Pasos                        | Resultado esperado          |
+| -------------------- | ---------------------------- | --------------------------- |
+| Agregar un producto  | Abrirlo y tocar Agregar      | Aparece en el carrito       |
+| Cambiar la cantidad  | Pasar de 1 a 3               | El total se actualiza       |
+| Quitar un producto   | Tocar Quitar en el carrito   | Sale y baja el total        |
 
 ## Resultado
 
-- [ ] Probado en macOS
-- [ ] Probado en Windows
+- [ ] Probado en computadora
+- [ ] Probado en celular
 `
   ),
   chores: example(
@@ -164,11 +165,11 @@ Que una nota se pueda crear, borrar y recuperar sin perder el texto.
 
 ## Nuevo
 
-- Podés exportar una nota a PDF desde su menú.
+- Podés guardar productos en favoritos y verlos todos juntos.
 
 ## Mejoras
 
-- La lista abre más rápido cuando hay muchas notas.
+- El catálogo abre más rápido cuando hay muchos productos.
 
 ## Correcciones
 
@@ -176,26 +177,26 @@ Que una nota se pueda crear, borrar y recuperar sin perder el texto.
 `
   ),
   decisions: example(
-    'Guardar los datos en la computadora',
+    'Cobrar con un servicio externo',
     `**Estado:** aceptada
 
 ## Contexto
 
-Hay que elegir dónde guardar las notas. La app tiene que funcionar sin conexión.
+La tienda tiene que aceptar tarjetas antes de abrir, y el equipo es chico.
 
 ## Opciones
 
-- **En la computadora:** funciona sin internet y es simple, pero no sincroniza.
-- **En un servidor:** sincroniza entre dispositivos, pero necesita cuentas y conexión.
+- **Un servicio externo:** se conecta en pocos días, pero cobra una comisión por venta.
+- **Un sistema propio:** no tiene comisión, pero lleva meses y hay que cuidar los datos de las tarjetas.
 
 ## Decisión
 
-Guardarlas en la computadora.
+Usar un servicio externo.
 
 ## Consecuencias
 
-- No hace falta crear una cuenta.
-- La sincronización queda para más adelante.
+- La tienda no guarda datos de tarjetas.
+- Hay que sumar la comisión al calcular los precios.
 `
   )
 }

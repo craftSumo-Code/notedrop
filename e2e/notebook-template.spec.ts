@@ -35,6 +35,11 @@ test('crea un notebook desde la plantilla de desarrollo de producto', async () =
       await expect(nav.getByRole('button', { name: tag, exact: true })).toBeVisible()
     }
 
+    // Each one comes with an example of how to write its notes
+    await sidebarItem('Bugs').click()
+    await expect(page.locator('section ul > li')).toHaveCount(1)
+    await expect(page.locator('section ul > li')).toContainText('Ejemplo: ')
+
     // The same template works for a second product: names are unique per parent
     await page.getByTitle('Nuevo notebook').click()
     await template.check()

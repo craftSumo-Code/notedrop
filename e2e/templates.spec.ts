@@ -95,7 +95,7 @@ test('usar una plantilla de notebook pide el nombre, lo crea y lo abre', async (
   await expect(listTitle()).toHaveText('AIBR')
   const rows = page.locator('section ul > li')
   await expect(rows).toHaveCount(9)
-  await expect(rows.first()).toContainText('Ejemplo: Exportar notas a PDF')
+  await expect(rows.first()).toContainText('Ejemplo: Guardar productos en favoritos')
   expect(await editorText(page.locator('.cm-content'))).toContain('## Criterios de aceptación')
   await expect(item('AIBR')).toHaveAttribute('data-selected', 'true')
   await expect(item('Features')).toBeVisible()
