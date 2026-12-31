@@ -2,12 +2,18 @@ import {
   BookIcon,
   BroomIcon,
   BugIcon,
+  CheckCircleIcon,
   CubeIcon,
   DiamondIcon,
+  EyeIcon,
   FlaskIcon,
   GaugeIcon,
+  KanbanIcon,
+  LightbulbIcon,
+  ListChecksIcon,
   MagicWandIcon,
   MegaphoneIcon,
+  PlayCircleIcon,
   SignpostIcon,
   TestTubeIcon
 } from '@phosphor-icons/react'
@@ -24,7 +30,13 @@ const icons: Record<NotebookIcon, Icon> = {
   'test-tube': TestTubeIcon,
   broom: BroomIcon,
   megaphone: MegaphoneIcon,
-  signpost: SignpostIcon
+  signpost: SignpostIcon,
+  kanban: KanbanIcon,
+  lightbulb: LightbulbIcon,
+  'list-checks': ListChecksIcon,
+  play: PlayCircleIcon,
+  eye: EyeIcon,
+  check: CheckCircleIcon
 }
 
 /** Phosphor component for a notebook; notebooks without an icon use the book. */

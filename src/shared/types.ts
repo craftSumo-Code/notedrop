@@ -65,7 +65,13 @@ export const notebookIcons = [
   'test-tube',
   'broom',
   'megaphone',
-  'signpost'
+  'signpost',
+  'kanban',
+  'lightbulb',
+  'list-checks',
+  'play',
+  'eye',
+  'check'
 ] as const
 export type NotebookIcon = (typeof notebookIcons)[number]
 
@@ -78,7 +84,8 @@ export type Notebook = {
   inbox: boolean
 }
 
-export type TemplateResult = { notebooks: Notebook[]; tags: Tag[] }
+/** The first notebook is the one asked for; the notes are the examples of the others. */
+export type TemplateResult = { notebooks: Notebook[]; tags: Tag[]; notes: Note[] }
 
 /** Every notebook left, and the one that received the notes (null if there were none). */
 export type DeleteNotebookResult = { notebooks: Notebook[]; notesTo: Notebook | null }

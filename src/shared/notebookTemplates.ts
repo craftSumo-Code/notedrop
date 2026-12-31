@@ -1,3 +1,5 @@
+import { productExamples, projectTaskExamples } from './notebookExamples'
+import type { NotebookExample } from './notebookExamples'
 import type { NotebookIcon } from './types'
 
 export type NotebookTemplate = {
@@ -5,7 +7,7 @@ export type NotebookTemplate = {
   name: string
   description: string
   icon: NotebookIcon
-  notebooks: { name: string; icon: NotebookIcon }[]
+  notebooks: { name: string; icon: NotebookIcon; example: NotebookExample }[]
   tags: string[]
 }
 
@@ -16,17 +18,31 @@ export const notebookTemplates: NotebookTemplate[] = [
     description: 'Planificá features, seguí los bugs y mantené ordenado el trabajo de un producto.',
     icon: 'cube',
     notebooks: [
-      { name: 'Features', icon: 'magic-wand' },
-      { name: 'Bugs', icon: 'bug' },
-      { name: 'Performance', icon: 'gauge' },
-      { name: 'Experiments', icon: 'flask' },
-      { name: 'Refactoring', icon: 'diamond' },
-      { name: 'Testing', icon: 'test-tube' },
-      { name: 'Chores', icon: 'broom' },
-      { name: 'Release Notes', icon: 'megaphone' },
-      { name: 'Decisions', icon: 'signpost' }
+      { name: 'Features', icon: 'magic-wand', example: productExamples.features },
+      { name: 'Bugs', icon: 'bug', example: productExamples.bugs },
+      { name: 'Performance', icon: 'gauge', example: productExamples.performance },
+      { name: 'Experiments', icon: 'flask', example: productExamples.experiments },
+      { name: 'Refactoring', icon: 'diamond', example: productExamples.refactoring },
+      { name: 'Testing', icon: 'test-tube', example: productExamples.testing },
+      { name: 'Chores', icon: 'broom', example: productExamples.chores },
+      { name: 'Release Notes', icon: 'megaphone', example: productExamples.releaseNotes },
+      { name: 'Decisions', icon: 'signpost', example: productExamples.decisions }
     ],
     tags: ['Web', 'Server', 'Mobile', 'Docs', 'Security', 'Important']
+  },
+  {
+    id: 'project-tasks',
+    name: 'Tareas de un proyecto',
+    description: 'Una nota por tarea, que pasa de un notebook a otro a medida que avanza.',
+    icon: 'kanban',
+    notebooks: [
+      { name: 'Ideas', icon: 'lightbulb', example: projectTaskExamples.ideas },
+      { name: 'Por hacer', icon: 'list-checks', example: projectTaskExamples.todo },
+      { name: 'En curso', icon: 'play', example: projectTaskExamples.doing },
+      { name: 'En revisión', icon: 'eye', example: projectTaskExamples.review },
+      { name: 'Hecho', icon: 'check', example: projectTaskExamples.done }
+    ],
+    tags: ['Urgente', 'Bloqueada', 'Esperando respuesta']
   }
 ]
 

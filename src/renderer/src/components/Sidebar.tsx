@@ -356,7 +356,7 @@ type Props = {
     parentId?: string,
     templateId?: string,
     onNewTags?: () => void
-  ) => Promise<Notebook | null>
+  ) => Promise<{ notebook: Notebook } | null>
   onMoveNotebook: (id: string, parentId: string | null) => Promise<boolean>
   onRenameNotebook: (id: string, name: string) => Promise<boolean>
   onDeleteNotebook: (id: string, notesTo?: string) => Promise<boolean>

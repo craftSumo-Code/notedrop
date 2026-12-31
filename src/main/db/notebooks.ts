@@ -8,6 +8,7 @@ import type {
   TemplateResult
 } from '../../shared/types'
 import { findTemplate } from '../../shared/notebookTemplates'
+import { createNote, updateNote } from './notes'
 import { ensureTag } from './tags'
 
 type NotebookRow = {
@@ -141,7 +142,10 @@ export function ensureInbox(db: Database.Database, now = Date.now()): void {
   })()
 }
 
-/** Creates the notebook, its child notebooks and the template's tags (reusing existing ones). */
+/**
+ * Creates the notebook, its child notebooks, each with an example note, and the template's tags
+ * (reusing existing ones).
+ */
 export function createNotebookFromTemplate(
   db: Database.Database,
   name: string,
@@ -160,7 +164,12 @@ export function createNotebookFromTemplate(
       createNotebook(db, child.name, now, root.id, child.icon)
     )
     const tags = template.tags.map((tag) => ensureTag(db, tag, now))
-    return { notebooks: [root, ...children], tags }
+    const notes = template.notebooks.map(({ example }, i) => {
+      // One millisecond apart: the list, newest first, keeps the order of the template
+      const at = now - i
+      return updateNote(db, createNote(db, at, children[i].id).id, example, at)
+    })
+    return { notebooks: [root, ...children], tags, notes }
   })()
 }
 

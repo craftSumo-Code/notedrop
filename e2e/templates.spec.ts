@@ -53,7 +53,10 @@ test('Plantillas está debajo de Todas las notas y muestra las de nota y las de 
   await expect(notes.first()).toContainText('Temas · Decisiones · Tareas')
 
   const notebooks = page.getByRole('region', { name: 'Para un notebook' }).getByRole('listitem')
-  await expect(notebooks.getByRole('heading')).toHaveText(['Desarrollo de producto'])
+  await expect(notebooks.getByRole('heading')).toHaveText([
+    'Desarrollo de producto',
+    'Tareas de un proyecto'
+  ])
   await expect(notebooks.first()).toContainText('Features · Bugs')
 })
 
@@ -90,8 +93,16 @@ test('usar una plantilla de notebook pide el nombre, lo crea y lo abre', async (
   await name.press('Enter')
   await expect(dialog).toHaveCount(0)
   await expect(listTitle()).toHaveText('AIBR')
-  await expect(page.locator('section ul > li')).toHaveCount(0)
+  const rows = page.locator('section ul > li')
+  await expect(rows).toHaveCount(9)
+  await expect(rows.first()).toContainText('Ejemplo: Guardar productos en favoritos')
+  expect(await editorText(page.locator('.cm-content'))).toContain('## Criterios de aceptación')
   await expect(item('AIBR')).toHaveAttribute('data-selected', 'true')
   await expect(item('Features')).toBeVisible()
   await expect(item('Web')).toBeVisible()
+
+  // Each notebook shows how to write its notes
+  await item('Bugs').click()
+  await expect(rows).toHaveCount(1)
+  expect(await editorText(page.locator('.cm-content'))).toContain('## Pasos para reproducirlo')
 })
