@@ -573,21 +573,22 @@ function App(): React.JSX.Element {
     parentId?: string,
     templateId?: string,
     onNewTags?: () => void
-  ): Promise<Notebook | null> => {
+  ): Promise<{ notebook: Notebook; examples: Note[] } | null> => {
     try {
       if (templateId) {
         const created = await window.api.notebooks.createFromTemplate(name, templateId, parentId)
         setNotebooks((list) => [...list, ...created.notebooks])
+        setNotes((list) => [...created.notes, ...list])
         const newTags = created.tags.filter((tag) => !tags.some((t) => t.id === tag.id))
         if (newTags.length > 0) {
           setTags((list) => [...list, ...newTags])
           onNewTags?.()
         }
-        return created.notebooks[0]
+        return { notebook: created.notebooks[0], examples: created.notes }
       }
       const notebook = await window.api.notebooks.create(name, parentId)
       setNotebooks((list) => [...list, notebook])
-      return notebook
+      return { notebook, examples: [] }
     } catch {
       return null
     }
@@ -598,22 +599,24 @@ function App(): React.JSX.Element {
     name: string,
     templateId?: string
   ): Promise<boolean> => {
-    const notebook = await handleCreateNotebook(name, undefined, templateId, () =>
+    const created = await handleCreateNotebook(name, undefined, templateId, () =>
       setSidebarSections((state) => ({ ...state, tags: true }))
     )
-    if (!notebook) {
+    if (!created) {
       return false
     }
 
+    const { notebook, examples } = created
+    const noteId = sortNotes(examples, sort)[0]?.id ?? null
     setSidebarSections((state) => ({
       ...state,
       notebooks: true,
       expanded: [...state.expanded, notebook.id]
     }))
     setSelected(notebook.id)
-    setSelectedId(null)
+    setSelectedId(noteId)
     setQuery('')
-    setHistory((h) => push(h, { view: notebook.id, noteId: null }))
+    setHistory((h) => push(h, { view: notebook.id, noteId }))
     return true
   }
 

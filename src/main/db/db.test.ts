@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Database from 'better-sqlite3'
 import type { Notebook } from '../../shared/types'
 import { openDatabase } from './index'
+import { notebookTemplates } from '../../shared/notebookTemplates'
 import { listAgents } from './agents'
 import {
   createNote,
@@ -305,6 +306,21 @@ describe('base de datos', () => {
     expect(listTags(db)).toHaveLength(before + 6)
   })
 
+  it.each(notebookTemplates)('la plantilla $name deja un ejemplo en cada notebook', (template) => {
+    const before = listNotes(db)
+
+    const { notebooks, notes } = createNotebookFromTemplate(db, 'AIBR', template.id, NOW + 60_000)
+
+    expect(notes.map((n) => n.notebook)).toEqual(template.notebooks.map((nb) => nb.name))
+    expect(notes.map((n) => n.notebookId)).toEqual(notebooks.slice(1).map((nb) => nb.id))
+    for (const note of notes) {
+      expect(note.title).toMatch(/^Ejemplo: /)
+      expect(note.body).toContain('\n## ')
+    }
+    // Newest first, they keep the order of the template
+    expect(listNotes(db)).toEqual([...notes, ...before])
+  })
+
   it('la plantilla reutiliza las etiquetas que ya existen', () => {
     const web = createTag(db, 'Web', NOW)
     const before = listTags(db).length
@@ -325,6 +341,7 @@ describe('base de datos', () => {
   it('si falla la plantilla no deja nada a medias', () => {
     const notebooks = listNotebooks(db).length
     const tags = listTags(db).length
+    const notes = count(db, 'notes')
 
     expect(() => createNotebookFromTemplate(db, 'Trabajo', 'product-development', NOW)).toThrow(
       /Ya existe ese notebook/
@@ -334,6 +351,7 @@ describe('base de datos', () => {
     )
     expect(listNotebooks(db)).toHaveLength(notebooks)
     expect(listTags(db)).toHaveLength(tags)
+    expect(count(db, 'notes')).toBe(notes)
   })
 
   it('mueve un notebook dentro de otro y lo vuelve a la raíz', () => {
