@@ -23,6 +23,8 @@ export type OpenBox = {
   editing: string | null
   /** What the box that asks for a new text starts with; null in the ones about a paragraph. */
   idea: string | null
+  /** The idea already in the note, when saving it failed: trying again replaces it. */
+  placed?: string
   /** Where React draws the box. It outlives the editor's redraws, so the typed text does too. */
   host: HTMLElement
 }
@@ -447,6 +449,11 @@ type WriteSpot = {
   idea: string
 }
 
+/** The same sentence, or one that goes on from it. */
+function continues(typed: string, idea: string): boolean {
+  return typed.startsWith(idea) && !/^[\p{L}\p{N}]/u.test(typed.slice(idea.length))
+}
+
 const HEADING = /^#{1,6}[ \t]+/
 
 /**
@@ -454,7 +461,12 @@ const HEADING = /^#{1,6}[ \t]+/
  * which is the idea itself, or under a heading or any other paragraph. With another idea typed, what
  * was written is not lost: the new one goes under it.
  */
-export function writeSpot(state: EditorState, pos: number, typed?: string): WriteSpot {
+export function writeSpot(
+  state: EditorState,
+  pos: number,
+  typed?: string,
+  placed?: string
+): WriteSpot {
   const value = state.field(requestsField)
   const { doc } = state
   const block = blockOf(state, value.spans, pos)
@@ -475,7 +487,7 @@ export function writeSpot(state: EditorState, pos: number, typed?: string): Writ
   const alone = block.lines.length === 1 && !isTaken(value, block)
   const heading = HEADING.test(block.text)
   const idea = alone ? block.text.replace(HEADING, '').trim() : ''
-  const kept = typed !== undefined && !typed.includes(idea)
+  const kept = typed !== undefined && block.text !== placed && !continues(typed, idea)
   if (alone && !heading && !kept)
     return { from: block.from, to: block.to, before: '', after: '', idea }
 
@@ -491,19 +503,24 @@ export function askToWrite(view: EditorView, title: string): void {
   showBox(view, pos, null, empty ? title.trim() : writeSpot(view.state, pos).idea)
 }
 
-/** Puts the idea in the note as a paragraph of its own, for the text to take its place. */
-export function placeIdea(view: EditorView, open: OpenBox, idea: string): Span | undefined {
-  const { from, to, before, after } = writeSpot(view.state, open.pos, idea)
+/**
+ * Puts the idea in the note as a paragraph of its own, for the text to take its place. Fails if it
+ * can't be one, as after an open code fence: the request would take what is around it too.
+ */
+export function placeIdea(view: EditorView, open: OpenBox, idea: string): Span {
+  const { from, to, before, after } = writeSpot(view.state, open.pos, idea, open.placed)
   const start = from + before.length
-  view.dispatch({
+  const tr = view.state.update({
     changes: { from, to, insert: before + idea + after },
     selection: { anchor: start + idea.length },
-    // Trying again after a failure replaces it instead of adding another
-    effects: openBox.of({ ...open, pos: start }),
+    effects: openBox.of({ ...open, pos: start, placed: idea }),
     userEvent: 'input.outside',
     annotations: isolateHistory.of('full')
   })
-  return blockOf(view.state, view.state.field(requestsField).spans, start)
+  const block = spansOf(tr.newDoc.toString()).find((span) => span.from === start)
+  if (block?.text !== idea) throw new Error('La idea no queda en un párrafo aparte')
+  view.dispatch(tr)
+  return block
 }
 
 function showBox(

@@ -9,6 +9,8 @@ type Props = {
   placeholder?: string
   /** Beside the buttons: what happens on submit. */
   hint?: string
+  /** What it says when `onSubmit` rejects. */
+  failure?: string
   /** Rejects when the request could not be saved. */
   onSubmit: (prompt: string) => Promise<void>
   onCancel: () => void
@@ -22,6 +24,7 @@ export default function RequestBox({
   label = '¿Qué hacemos con este párrafo?',
   placeholder,
   hint = 'Queda en borrador, todavía no se envía.',
+  failure = 'No se pudo guardar el pedido. Tu texto sigue aquí.',
   onSubmit,
   onCancel,
   onRender
@@ -102,7 +105,7 @@ export default function RequestBox({
       />
       {failed && (
         <p role="alert" className="text-xs text-red">
-          No se pudo guardar el pedido. Tu texto sigue aquí.
+          {failure}
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">

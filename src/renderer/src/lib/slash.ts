@@ -90,7 +90,13 @@ export function filterCommands(query: string, commands = slashCommands): SlashCo
   if (!needle) {
     return commands
   }
-  return commands.filter((c) => [c.label, ...c.keywords].some((k) => fold(k).includes(needle)))
+  const found = commands.filter((c) =>
+    [c.label, ...c.keywords].some((k) => fold(k).includes(needle))
+  )
+  // Unless it is the one being typed, it must not take the Enter from the formats
+  const isLast = (c: SlashCommand): boolean =>
+    c.id === WRITE_COMMAND && !fold(c.label).startsWith(needle)
+  return [...found.filter((c) => !isLast(c)), ...found.filter(isLast)]
 }
 
 /** Replaces "/query" (from start to caret) with the command snippet. */

@@ -245,7 +245,6 @@ export default function MarkdownEditor({
     const open = view?.state.field(requestsField).open
     if (!view || open?.host !== host) return
     const block = placeIdea(view, open, idea.trim())
-    if (!block) return
     await requests.onWrite(block.line, block.text)
     leaveBox(view, host)
   }

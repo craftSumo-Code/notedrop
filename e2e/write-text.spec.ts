@@ -97,3 +97,19 @@ test('en una nota vacía la idea es el título, y no se envían otros borradores
     expect(await editorText(body(page))).toBe(IDEA)
   })
 })
+
+test('con un bloque de código sin cerrar no se envía ni se cambia nada', async () => {
+  await withNote(async (page) => {
+    const text = '```js\nconst a = 1\n\nNotas\n\n'
+    await body(page).fill(text)
+    await page.keyboard.press('ControlOrMeta+End')
+    await openBox(page)
+    await question(page).fill(IDEA)
+    await page.keyboard.press('Enter')
+
+    await expect(page.getByRole('alert')).toContainText('No se pudo pedir el texto')
+    await expect(question(page)).toHaveValue(IDEA)
+    expect(await editorText(body(page))).toBe(text)
+    expect(await page.evaluate(() => window.api.requests.list())).toEqual([])
+  })
+})

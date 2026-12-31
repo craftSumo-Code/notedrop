@@ -51,7 +51,6 @@ const agents = [
   { name: 'Organizador', instructions: 'Pasá el texto a una checklist.' }
 ]
 
-// Its words also pick the agent: common ones would take the requests meant for others
 const writer = { name: WRITER, instructions: 'Redactá un texto completo a partir de una idea.' }
 
 // The agents that came with each PRAGMA user_version: the ones up to it were already created once

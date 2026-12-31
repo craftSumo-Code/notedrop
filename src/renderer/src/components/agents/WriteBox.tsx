@@ -29,6 +29,7 @@ export default function WriteBox({ initialIdea, ...box }: Props): React.JSX.Elem
       label="¿Qué querés que escriba?"
       placeholder="Por ejemplo: un cuento sobre un ratón marinero"
       submitLabel="Escribir"
+      failure="No se pudo pedir el texto. Si hay un bloque de código sin cerrar, cerralo y probá de nuevo."
       hint={
         simulated
           ? 'Falta la clave de API en Configuración: va a ser un texto de prueba.'

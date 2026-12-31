@@ -89,6 +89,19 @@ describe('pedidos', () => {
     expect(request.agentId).toBe(agentId(db, name))
   })
 
+  it.each([
+    ['Revisá la ortografía y la redacción', 'Corrector'],
+    ['Traducilo completo', 'General'],
+    ['Redactá esto mejor', 'General']
+  ])('el Redactor no se queda con lo que se pide sobre un párrafo: "%s"', (prompt, name) => {
+    expect(createRequest(db, note, 1, 'Texto', prompt).agentName).toBe(name)
+  })
+
+  it('el Redactor sigue a cargo si se cambia su pedido', () => {
+    const { id } = createRequest(db, note, 1, 'Un cuento', WRITE_PROMPT)
+    expect(updateRequest(db, id, 'Resumí en diez renglones').agentName).toBe(WRITER)
+  })
+
   it('sin coincidencia queda a nombre de General', () => {
     const request = createRequest(db, note, 1, 'Texto', 'Traducilo al inglés')
 

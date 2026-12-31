@@ -385,7 +385,11 @@ describe('dónde va la idea para un texto nuevo', () => {
   it('reemplaza la oración si se la completa y la deja si se pide otra cosa', () => {
     const state = open('Un cuento', [])
     expect(writeSpot(state, 0, 'Un cuento de ratones')).toMatchObject({ from: 0, to: 9 })
-    expect(writeSpot(state, 0, 'Una carta')).toMatchObject({ from: 9, to: 9, before: '\n\n' })
+    for (const other of ['Una carta', 'Un cuentones', 'Leer Un cuento']) {
+      expect(writeSpot(state, 0, other)).toMatchObject({ from: 9, to: 9, before: '\n\n' })
+    }
+    // Trying again after a failure, with the idea already in the note
+    expect(writeSpot(state, 0, 'Una carta', 'Un cuento')).toMatchObject({ from: 0, to: 9 })
   })
 
   it('no reemplaza un párrafo que ya tiene un pedido', () => {
