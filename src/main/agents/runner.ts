@@ -12,6 +12,8 @@ type Run = { timer: ReturnType<typeof setTimeout>; abort: AbortController }
 export type AgentRunner = {
   /** Sends every draft to its agent; all of them work at once. */
   sendAll: () => AgentRequest[]
+  /** Sends one draft and leaves the others; empty if it can't be sent. */
+  send: (id: string) => AgentRequest[]
   /** The ones working go back to draft; the finished ones stay for review. */
   stopAll: () => AgentRequest[]
   /** Forgets the work in progress without touching the database, which is about to close. */
@@ -64,23 +66,26 @@ export function createRunner(
     running.clear()
   }
 
+  const send = (only?: string): AgentRequest[] => {
+    const engine = pickEngine()
+    const instructions = new Map(listAgents(db).map((agent) => [agent.id, agent.instructions]))
+    const sent = sendDrafts(db, engine.durationOf, Date.now(), only)
+    for (const request of sent) {
+      start(engine, request, {
+        agentId: request.agentId,
+        agentName: request.agentName,
+        prompt: request.prompt,
+        text: request.original,
+        instructions: instructions.get(request.agentId ?? '') ?? ''
+      })
+    }
+    if (sent.length > 0) onChanged(sent)
+    return sent
+  }
+
   return {
-    sendAll: () => {
-      const engine = pickEngine()
-      const instructions = new Map(listAgents(db).map((agent) => [agent.id, agent.instructions]))
-      const sent = sendDrafts(db, engine.durationOf)
-      for (const request of sent) {
-        start(engine, request, {
-          agentId: request.agentId,
-          agentName: request.agentName,
-          prompt: request.prompt,
-          text: request.original,
-          instructions: instructions.get(request.agentId ?? '') ?? ''
-        })
-      }
-      if (sent.length > 0) onChanged(sent)
-      return sent
-    },
+    sendAll: () => send(),
+    send,
     stopAll: () => {
       cancelAll()
       const stopped = stopRequests(db)

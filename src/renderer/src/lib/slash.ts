@@ -7,7 +7,17 @@ export type SlashCommand = {
   snippet: string
 }
 
+/** Asks for a text instead of inserting one. */
+export const WRITE_COMMAND = 'write'
+
 export const slashCommands: SlashCommand[] = [
+  {
+    id: WRITE_COMMAND,
+    label: 'Redactar con IA',
+    hint: 'texto nuevo',
+    keywords: ['escribir', 'generar', 'write'],
+    snippet: ''
+  },
   { id: 'quote', label: 'Cita', hint: '> Cita', keywords: ['blockquote', 'quote'], snippet: '> |' },
   {
     id: 'code',

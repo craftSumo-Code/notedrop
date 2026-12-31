@@ -3,6 +3,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type Database from 'better-sqlite3'
+import { WRITE_PROMPT, WRITER } from '../../shared/writer'
 import { openDatabase } from './index'
 import { listAgents } from './agents'
 import type { AgentRequest } from '../../shared/types'
@@ -79,7 +80,8 @@ describe('pedidos', () => {
     ['Resumí esto', 'Resumidor'],
     ['Corregí la ortografía', 'Corrector'],
     ['Proponé tres criterios', 'Ideas'],
-    ['Pasalo a una checklist', 'Organizador']
+    ['Pasalo a una checklist', 'Organizador'],
+    [WRITE_PROMPT, WRITER]
   ])('"%s" queda a nombre de %s', (prompt, name) => {
     const request = createRequest(db, note, 1, 'Texto', prompt)
 

@@ -5,6 +5,10 @@ type Props = {
   /** Text the field starts with, when a request is being edited. */
   initialPrompt?: string
   submitLabel?: string
+  label?: string
+  placeholder?: string
+  /** Beside the buttons: what happens on submit. */
+  hint?: string
   /** Rejects when the request could not be saved. */
   onSubmit: (prompt: string) => Promise<void>
   onCancel: () => void
@@ -15,6 +19,9 @@ type Props = {
 export default function RequestBox({
   initialPrompt = '',
   submitLabel = 'Agregar',
+  label = '¿Qué hacemos con este párrafo?',
+  placeholder,
+  hint = 'Queda en borrador, todavía no se envía.',
   onSubmit,
   onCancel,
   onRender
@@ -78,12 +85,13 @@ export default function RequestBox({
         className="flex items-center gap-1.5 text-13 font-semibold text-strong"
       >
         <Robot state="still" size={21} />
-        ¿Qué hacemos con este párrafo?
+        {label}
       </label>
       <input
         ref={inputRef}
         id={inputId}
         value={prompt}
+        placeholder={placeholder}
         autoComplete="off"
         onChange={(e) => {
           setPrompt(e.target.value)
@@ -98,9 +106,7 @@ export default function RequestBox({
         </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="min-w-36 flex-1 text-xs text-muted">
-          Queda en borrador, todavía no se envía.
-        </span>
+        <span className="min-w-36 flex-1 text-xs text-muted">{hint}</span>
         <div className="ml-auto flex gap-2">
           <button
             type="button"

@@ -266,6 +266,7 @@ describe('los textos de lo que está en curso', () => {
     ['Corrector', 'corrigiendo'],
     ['Ideas', 'pensando ideas'],
     ['Organizador', 'armando la checklist'],
+    ['Redactor', 'escribiendo'],
     ['General', 'trabajando'],
     ['constructor', 'trabajando']
   ])('%s está %s, con el tiempo que lleva', (agent, activity) => {

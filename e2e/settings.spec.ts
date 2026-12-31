@@ -114,7 +114,7 @@ test('sin clave, la sección de la API dice que las respuestas son simuladas', a
 
     await expect(dialog.getByRole('status')).toContainText('responden con textos simulados')
     await expect(dialog.getByRole('button', { name: 'Comprobar y guardar' })).toBeDisabled()
-    for (const name of ['Resumidor', 'Corrector', 'Ideas', 'Organizador', 'General']) {
+    for (const name of ['Resumidor', 'Corrector', 'Ideas', 'Organizador', 'Redactor', 'General']) {
       const model = dialog.getByLabel(`Modelo de ${name}`, { exact: true })
       await expect(model).toBeDisabled()
       await expect(model).toHaveValue('claude-opus-5-6')

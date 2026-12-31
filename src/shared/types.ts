@@ -193,6 +193,8 @@ export type Api = {
     discard: (id: string) => Promise<AgentRequest>
     /** Sends every draft to its agent and returns them, now working. */
     sendAll: () => Promise<AgentRequest[]>
+    /** Sends only that draft; returns none if it can't be sent. */
+    send: (id: string) => Promise<AgentRequest[]>
     /** Returns the ones that were working, now drafts again. */
     stopAll: () => Promise<AgentRequest[]>
     /** Listens to the requests that change on their own; returns how to stop listening. */

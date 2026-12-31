@@ -71,6 +71,7 @@ const api: Api = {
     accept: (id) => ipcRenderer.invoke('requests:accept', id),
     discard: (id) => ipcRenderer.invoke('requests:discard', id),
     sendAll: () => ipcRenderer.invoke('requests:sendAll'),
+    send: (id) => ipcRenderer.invoke('requests:send', id),
     stopAll: () => ipcRenderer.invoke('requests:stopAll'),
     onChanged: (listener) => {
       const handle = (_event: unknown, requests: AgentRequest[]): void => listener(requests)

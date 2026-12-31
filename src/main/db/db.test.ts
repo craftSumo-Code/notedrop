@@ -900,7 +900,7 @@ describe('primera apertura', () => {
     expect(count(db, 'notes')).toBe(0)
     expect(count(db, 'tags')).toBe(0)
     expect(notebooks.map((nb) => [nb.name, nb.inbox])).toEqual([['Inbox', true]])
-    expect(agents).toHaveLength(4)
+    expect(agents).toHaveLength(5)
     db.close()
   })
 
@@ -1106,7 +1106,8 @@ describe('agentes', () => {
       instructions: 'Corregí la ortografía y la puntuación, sin cambiar lo que dice.'
     },
     { name: 'Ideas', instructions: 'Proponé opciones para decidir lo que falta.' },
-    { name: 'Organizador', instructions: 'Pasá el texto a una checklist.' }
+    { name: 'Organizador', instructions: 'Pasá el texto a una checklist.' },
+    { name: 'Redactor', instructions: 'Redactá un texto completo a partir de una idea.' }
   ]
 
   let dir: string
@@ -1150,7 +1151,7 @@ describe('agentes', () => {
     old.close()
   }
 
-  it('una base nueva trae los cuatro de ejemplo', () => {
+  it('una base nueva trae los de ejemplo', () => {
     const db = openDatabase(path, NOW)
     const agents = listAgents(db)
     db.close()
@@ -1163,7 +1164,7 @@ describe('agentes', () => {
         updatedAt: NOW
       }))
     )
-    expect(new Set(agents.map((agent) => agent.id)).size).toBe(4)
+    expect(new Set(agents.map((agent) => agent.id)).size).toBe(samples.length)
   })
 
   it('una base que no tenía agentes los recibe al abrir, sin perder sus notas', () => {
@@ -1188,6 +1189,24 @@ describe('agentes', () => {
     db.close()
 
     expect(agents).toEqual(created)
+  })
+
+  it('una base con los primeros cuatro recibe solo el Redactor', () => {
+    const first = openDatabase(path, NOW)
+    first.prepare("DELETE FROM agents WHERE name IN ('Redactor', 'Ideas')").run()
+    first.pragma('user_version = 1')
+    first.close()
+
+    const db = openDatabase(path, NOW + 1_000)
+    const agents = listAgents(db)
+    db.close()
+
+    expect(agents.map((agent) => agent.name)).toEqual([
+      'Resumidor',
+      'Corrector',
+      'Organizador',
+      'Redactor'
+    ])
   })
 
   it('los agentes borrados no vuelven a aparecer', () => {
@@ -1231,6 +1250,6 @@ describe('agentes', () => {
     const agents = listAgents(db)
     db.close()
 
-    expect(agents).toHaveLength(4)
+    expect(agents).toHaveLength(samples.length)
   })
 })

@@ -203,15 +203,17 @@ export function saveRequests(
   for (const [id, place] of moves) attempt(() => updateRequest(db, id, place, now))
 }
 
-/** Every draft of a note that isn't in the trash starts working; returns them. */
+/** Every draft of a note that isn't in the trash, or only one, starts working; returns them. */
 export function sendDrafts(
   db: Database.Database,
   durationOf: (agentName: string) => number,
-  now = Date.now()
+  now = Date.now(),
+  only?: string
 ): AgentRequest[] {
   return db.transaction(() => {
     const drafts = db.prepare(sendableSql).all() as AgentRequest[]
-    return drafts.map(({ id, agentName }) => {
+    const chosen = only === undefined ? drafts : drafts.filter(({ id }) => id === only)
+    return chosen.map(({ id, agentName }) => {
       db.prepare(startSql).run(now, durationOf(agentName), now, id)
       return getRequest(db, id) as AgentRequest
     })
