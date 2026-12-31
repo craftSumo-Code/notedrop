@@ -174,6 +174,8 @@ test('muestra las tareas de los notebooks de adentro y resiste que se borre', as
   await item('Tienda').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Borrar notebook…' }).click()
   await dialog.getByRole('button', { name: /^Borrar/ }).click()
+  // The dialog has a heading of its own
+  await expect(dialog).toHaveCount(0)
   await expect(page.getByRole('heading', { level: 2 })).toHaveText('Trabajo')
   await expect(cards('Por hacer')).toHaveCount(2)
 })
@@ -196,6 +198,8 @@ test('al volver o al borrar un tablero siempre queda una nota abierta', async ()
   await item('Trabajo').click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Borrar notebook…' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Borrar', exact: true }).click()
+  // The dialog has a heading of its own
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByRole('heading', { level: 2 })).toHaveText('Todas las notas')
   await expect(title()).toBeVisible()
 })
