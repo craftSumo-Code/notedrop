@@ -1,6 +1,6 @@
 import { productExamples, projectTaskExamples } from './notebookExamples'
 import type { NotebookExample } from './notebookExamples'
-import type { NotebookIcon } from './types'
+import type { NotebookIcon, NoteStatus } from './types'
 
 export type NotebookTemplate = {
   id: string
@@ -8,6 +8,8 @@ export type NotebookTemplate = {
   description: string
   icon: NotebookIcon
   notebooks: { name: string; icon: NotebookIcon; example: NotebookExample }[]
+  /** Example notes of the notebook itself, which opens as a board. */
+  board?: { status: NoteStatus; example: NotebookExample }[]
   tags: string[]
 }
 
@@ -33,14 +35,14 @@ export const notebookTemplates: NotebookTemplate[] = [
   {
     id: 'project-tasks',
     name: 'Tareas de un proyecto',
-    description: 'Una nota por tarea, que pasa de un notebook a otro a medida que avanza.',
+    description: 'Un tablero con una nota por tarea, que pasa de columna a medida que avanza.',
     icon: 'kanban',
-    notebooks: [
-      { name: 'Ideas', icon: 'lightbulb', example: projectTaskExamples.ideas },
-      { name: 'Por hacer', icon: 'list-checks', example: projectTaskExamples.todo },
-      { name: 'En curso', icon: 'play', example: projectTaskExamples.doing },
-      { name: 'En revisión', icon: 'eye', example: projectTaskExamples.review },
-      { name: 'Hecho', icon: 'check', example: projectTaskExamples.done }
+    notebooks: [],
+    board: [
+      { status: 'none', example: projectTaskExamples.todo },
+      { status: 'active', example: projectTaskExamples.doing },
+      { status: 'onHold', example: projectTaskExamples.waiting },
+      { status: 'completed', example: projectTaskExamples.done }
     ],
     tags: ['Urgente', 'Bloqueada', 'Esperando respuesta']
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { back, forward, push, replaceView, startHistory } from './history'
+import { back, forward, push, replaceCurrent, replaceView, startHistory } from './history'
 
 const all = (): boolean => true
 const a = { view: 'all', noteId: 'a' }
@@ -49,6 +49,21 @@ describe('history', () => {
     expect(prev?.entry).toEqual(drafts)
     expect(back(prev!.history, exists)?.entry).toEqual(a)
     expect(forward(prev!.history, exists)?.entry).toEqual(working)
+  })
+})
+
+describe('replaceCurrent', () => {
+  it('cambia la entrada actual y descarta el futuro', () => {
+    const h = back(push(push(startHistory(a), b), c), all)!.history
+    expect(replaceCurrent(h, c)).toEqual({ entries: [a, c], index: 1 })
+  })
+
+  it('no repite la anterior', () => {
+    expect(replaceCurrent(push(startHistory(a), b), a)).toEqual({ entries: [a], index: 0 })
+  })
+
+  it('con una sola entrada, la cambia', () => {
+    expect(replaceCurrent(startHistory(a), b)).toEqual({ entries: [b], index: 0 })
   })
 })
 

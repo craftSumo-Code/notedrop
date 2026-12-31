@@ -3,6 +3,7 @@ import {
   BookIcon,
   BugIcon,
   CopySimpleIcon,
+  KanbanIcon,
   ListBulletsIcon,
   SignpostIcon,
   SunIcon,
@@ -13,6 +14,7 @@ import type { Icon } from '@phosphor-icons/react'
 import { noteTemplates, templateSections } from '../../../shared/noteTemplates'
 import type { NoteTemplateId } from '../../../shared/noteTemplates'
 import { notebookTemplates } from '../../../shared/notebookTemplates'
+import { templateParts } from '../lib/board'
 import { notebookIcon } from '../lib/notebookIcons'
 import NewNotebookDialog from './NewNotebookDialog'
 import PanelHeader from './PanelHeader'
@@ -152,7 +154,10 @@ export default function TemplatesPanel({
               description={template.description}
               onUse={() => setNotebookTemplate(template.id)}
             >
-              <Contents icon={BookIcon} names={template.notebooks.map((nb) => nb.name)} />
+              <Contents
+                icon={template.board ? KanbanIcon : BookIcon}
+                names={templateParts(template)}
+              />
               <Contents icon={TagIcon} names={template.tags} />
             </Card>
           ))}

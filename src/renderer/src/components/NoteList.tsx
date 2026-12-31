@@ -12,13 +12,14 @@ import {
 import type { Note, Notebook } from '../../../shared/types'
 import { formatDate } from '../lib/formatDate'
 import { pathTo } from '../lib/notebooks'
+import TaskProgress from './TaskProgress'
 import Tooltip from './Tooltip'
+import ViewToggle from './ViewToggle'
 import Robot from './agents/Robot'
 import { badgeLabel } from '../lib/agentViews'
 import type { NoteBadge } from '../lib/agentViews'
 import { sortLabels } from '../lib/sort'
 import type { Sort, SortField } from '../lib/sort'
-import { countTasks } from '../lib/tasks'
 
 const iconBtn =
   'flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-row-hover hover:text-fg active:bg-row-active focus-visible:outline-2 focus-visible:outline-focus'
@@ -144,28 +145,6 @@ function NotebookPath({ notebooks, notebookId }: NotebookPathProps): React.JSX.E
   )
 }
 
-function TaskProgress({ body }: { body: string }): React.JSX.Element | null {
-  const { done, total } = countTasks(body)
-  if (total === 0) {
-    return null
-  }
-
-  return (
-    <span className="relative flex items-center gap-2 text-xs text-muted">
-      <span aria-hidden="true" className="h-1 w-20 overflow-hidden rounded-full bg-faint/40">
-        <span
-          className="block h-full bg-accent-400"
-          style={{ width: `${(done / total) * 100}%` }}
-        />
-      </span>
-      <span>
-        {done} de {total}
-        <span className="sr-only"> tareas completadas</span>
-      </span>
-    </span>
-  )
-}
-
 type Props = {
   title: string
   notes: Note[]
@@ -182,6 +161,8 @@ type Props = {
   sidebarVisible: boolean
   onToggleSidebar: () => void
   onEmptyTrash?: () => void
+  /** Shows these notes as a board; only for a notebook. */
+  onShowBoard?: () => void
 }
 
 export default function NoteList({
@@ -198,7 +179,8 @@ export default function NoteList({
   onSort,
   sidebarVisible,
   onToggleSidebar,
-  onEmptyTrash
+  onEmptyTrash,
+  onShowBoard
 }: Props): React.JSX.Element {
   return (
     <div className="flex h-full flex-col">
@@ -246,7 +228,10 @@ export default function NoteList({
             className="w-full bg-transparent text-sm text-fg placeholder:text-faint outline-none"
           />
         </label>
-        <SortChip sort={sort} onSort={onSort} />
+        <div className="flex items-center justify-between">
+          <SortChip sort={sort} onSort={onSort} />
+          {onShowBoard && <ViewToggle board={false} onChange={onShowBoard} />}
+        </div>
       </header>
 
       <ul className="flex-1 overflow-y-auto">

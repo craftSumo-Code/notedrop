@@ -84,7 +84,7 @@ export type Notebook = {
   inbox: boolean
 }
 
-/** The first notebook is the one asked for; the notes are the examples of the others. */
+/** The first notebook is the one asked for; the notes are the examples. */
 export type TemplateResult = { notebooks: Notebook[]; tags: Tag[]; notes: Note[] }
 
 /** Every notebook left, and the one that received the notes (null if there were none). */

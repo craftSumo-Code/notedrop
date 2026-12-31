@@ -306,13 +306,20 @@ describe('base de datos', () => {
     expect(listTags(db)).toHaveLength(before + 6)
   })
 
-  it.each(notebookTemplates)('la plantilla $name deja un ejemplo en cada notebook', (template) => {
+  it.each(notebookTemplates)('la plantilla $name deja sus ejemplos', (template) => {
     const before = listNotes(db)
 
     const { notebooks, notes } = createNotebookFromTemplate(db, 'AIBR', template.id, NOW + 60_000)
 
-    expect(notes.map((n) => n.notebook)).toEqual(template.notebooks.map((nb) => nb.name))
-    expect(notes.map((n) => n.notebookId)).toEqual(notebooks.slice(1).map((nb) => nb.id))
+    const cards = template.board ?? []
+    expect(notes.map((n) => n.notebookId)).toEqual([
+      ...notebooks.slice(1).map((nb) => nb.id),
+      ...cards.map(() => notebooks[0].id)
+    ])
+    expect(notes.map((n) => n.status)).toEqual([
+      ...template.notebooks.map(() => 'none'),
+      ...cards.map((card) => card.status)
+    ])
     for (const note of notes) {
       expect(note.title).toMatch(/^Ejemplo: /)
       expect(note.body).toContain('\n## ')

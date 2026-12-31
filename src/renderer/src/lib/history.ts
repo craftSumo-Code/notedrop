@@ -19,6 +19,12 @@ export function push(history: History, entry: Entry): History {
   return { entries, index: entries.length - 1 }
 }
 
+/** Puts the entry in the place of the current one. */
+export function replaceCurrent(history: History, entry: Entry): History {
+  const index = history.index - 1
+  return push({ entries: history.entries.slice(0, index + 1), index }, entry)
+}
+
 /** Entries of a view that no longer exists point to `to`; repeated neighbors become one. */
 export function replaceView(history: History, from: string, to: string): History {
   let result: History = { entries: [], index: 0 }
