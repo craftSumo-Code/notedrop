@@ -504,15 +504,20 @@ function App(): React.JSX.Element {
     setQuery('')
   }
 
+  /** The note a view opens with; none for a board and for the views without a note list. */
+  const firstNoteOf = (key: string, list = notes, books = notebooks): string | null => {
+    if (agentViewFromKey(key) || key === TEMPLATES_VIEW || boards.includes(key)) {
+      return null
+    }
+    const notebook = books.find((nb) => nb.id === key)
+    const tag = tags.find((t) => t.id === key)
+    return sortNotes(notesIn(list, key, books, notebook, tag), sort)[0]?.id ?? null
+  }
+
   const handleSelect = (key: string): void => {
+    const noteId = firstNoteOf(key)
     setSelected(key)
     setQuery('')
-    const notebook = notebooks.find((nb) => nb.id === key)
-    const tag = tags.find((t) => t.id === key)
-    const noteId =
-      agentViewFromKey(key) || key === TEMPLATES_VIEW || boards.includes(key)
-        ? null
-        : (sortNotes(notesIn(notes, key, notebooks, notebook, tag), sort)[0]?.id ?? null)
     setSelectedId(noteId)
     setHistory((h) => push(h, { view: key, noteId }))
   }
@@ -547,7 +552,6 @@ function App(): React.JSX.Element {
     const noteId = sortNotes(viewNotes, sort)[0]?.id ?? null
     setBoards((ids) => ids.filter((id) => id !== selected))
     setSelectedId(noteId)
-    // The board is no longer there to go back to
     setHistory((h) => replaceCurrent(h, { view: selected, noteId }))
   }
 
@@ -580,7 +584,8 @@ function App(): React.JSX.Element {
     }
     setHistory(result.history)
     setSelected(result.entry.view)
-    setSelectedId(result.entry.noteId)
+    // What was a board may be a list by now, which always has a note open
+    setSelectedId(result.entry.noteId ?? firstNoteOf(result.entry.view))
     setQuery('')
   }
 
@@ -690,15 +695,20 @@ function App(): React.JSX.Element {
       const parentId = notebooks.find((nb) => nb.id === id)?.parentId
       const result = await window.api.notebooks.delete(id, notesTo)
       const target = result.notesTo
+      const withTarget = (list: Note[]): Note[] =>
+        target
+          ? list.map((n) =>
+              n.notebookId === id ? { ...n, notebookId: target.id, notebook: target.name } : n
+            )
+          : list
+      const to = parentId ?? 'all'
       setNotebooks(result.notebooks)
-      if (target) {
-        setNotes((list) =>
-          list.map((n) =>
-            n.notebookId === id ? { ...n, notebookId: target.id, notebook: target.name } : n
-          )
-        )
+      setNotes(withTarget)
+      leaveView(id, to)
+      // A board had no note open, and the list it goes to needs one
+      if (selected === id && selectedId === null) {
+        setSelectedId(firstNoteOf(to, withTarget(notes), result.notebooks))
       }
-      leaveView(id, parentId ?? 'all')
       setBoards((ids) => ids.filter((other) => other !== id))
       return true
     } catch {
@@ -948,19 +958,20 @@ function App(): React.JSX.Element {
   }
 
   const handleAddCard = async (title: string, status: NoteStatus): Promise<boolean> => {
+    let added = false
     let note: Note | undefined
     try {
       note = await window.api.notes.create(selectedNotebook?.id)
       note = await window.api.notes.update(note.id, { title, body: '' })
+      // From here on it is on the board, even if in another column: trying again would repeat it
+      added = true
       note = await window.api.notes.status(note.id, status)
-      return true
     } catch {
-      return false
-    } finally {
-      // Whatever was created is shown, even if it didn't get to its column
-      const created = note
-      if (created) setNotes((list) => [created, ...list])
+      // What was created is shown as it is
     }
+    const created = note
+    if (created) setNotes((list) => [created, ...list])
+    return added
   }
 
   const handleToggleFavorite = async (): Promise<void> => {

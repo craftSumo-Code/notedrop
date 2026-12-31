@@ -177,3 +177,51 @@ test('muestra las tareas de los notebooks de adentro y resiste que se borre', as
   await expect(page.getByRole('heading', { level: 2 })).toHaveText('Trabajo')
   await expect(cards('Por hacer')).toHaveCount(2)
 })
+
+test('al volver o al borrar un tablero siempre queda una nota abierta', async () => {
+  const back = page.getByRole('button', { name: 'Atrás', exact: true })
+
+  // The board is in the history twice, and is a list by the time it goes back
+  await cards('Por hacer').getByRole('button').first().click()
+  await view('Tablero').click()
+  await view('Lista').click()
+  await expect(title()).toHaveValue('Checklist de deploy')
+  while (await back.isEnabled()) {
+    await back.click()
+    await expect(title()).toBeVisible()
+  }
+
+  await item('Trabajo').click()
+  await view('Tablero').click()
+  await item('Trabajo').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Borrar notebook…' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Borrar', exact: true }).click()
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText('Todas las notas')
+  await expect(title()).toBeVisible()
+})
+
+test('si no se puede mover, avisa y no se lleva el foco después', async () => {
+  await app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('notes:status')
+    ipcMain.handle('notes:status', () => {
+      throw new Error('sin permiso')
+    })
+  })
+  await page.getByRole('button', { name: 'Mover Checklist de deploy' }).click()
+  await page.getByRole('menuitem', { name: 'Mover a Activa' }).click()
+  await expect(page.getByRole('alert')).toHaveText('No se pudo mover la tarjeta.')
+  await expect(cards('Por hacer')).toHaveCount(1)
+
+  // Added without its status: it is on the board, and trying again must not repeat it
+  await column('Activa')
+    .getByRole('button', { name: /^Agregar tarjeta/ })
+    .click()
+  const input = column('Activa').getByRole('textbox')
+  await input.fill('Nueva')
+  await input.press('Enter')
+  await expect(cards('Por hacer')).toHaveCount(2)
+  await expect(input).toHaveValue('')
+  await expect(input).toBeFocused()
+  await input.press('Escape')
+  await expect(column('Activa').getByRole('button', { name: /^Agregar tarjeta/ })).toBeFocused()
+})

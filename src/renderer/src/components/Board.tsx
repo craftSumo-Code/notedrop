@@ -45,7 +45,8 @@ function Card({
 
   return (
     <li
-      draggable
+      // Its open menu is inside: dragging from it must not take the card
+      draggable={menu === null}
       data-dragged={dragged}
       onDragStart={(e) => {
         e.dataTransfer.effectAllowed = 'move'
@@ -116,6 +117,14 @@ function AddCard({ column, onAdd }: AddCardProps): React.JSX.Element {
   const [title, setTitle] = useState('')
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const escaped = useRef(false)
+
+  // Escape goes back to the button, for the keyboard
+  useLayoutEffect(() => {
+    if (!open && escaped.current) buttonRef.current?.focus()
+    escaped.current = false
+  }, [open])
 
   const close = (): void => {
     setOpen(false)
@@ -127,6 +136,7 @@ function AddCard({ column, onAdd }: AddCardProps): React.JSX.Element {
     if (e.nativeEvent.isComposing) return
     if (e.key === 'Escape') {
       e.preventDefault()
+      escaped.current = true
       close()
       return
     }
@@ -143,6 +153,7 @@ function AddCard({ column, onAdd }: AddCardProps): React.JSX.Element {
   if (!open) {
     return (
       <button
+        ref={buttonRef}
         type="button"
         aria-label={`Agregar tarjeta en ${column}`}
         onClick={() => setOpen(true)}
@@ -272,7 +283,10 @@ export default function Board({
   }, [notes])
 
   const move = async (id: string, status: NoteStatus): Promise<void> => {
-    setFailed(!(await onMoveCard(id, status)))
+    const moved = await onMoveCard(id, status)
+    // Otherwise it would take the focus when something else changes
+    if (!moved) movedFromMenu.current = null
+    setFailed(!moved)
   }
 
   return (
