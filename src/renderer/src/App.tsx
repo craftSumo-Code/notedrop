@@ -7,6 +7,7 @@ import NoteList from './components/NoteList'
 import Editor from './components/Editor'
 import type { ViewMode } from './components/Editor'
 import type { MarkdownEditorHandle } from './components/MarkdownEditor'
+import Board from './components/Board'
 import TemplatesPanel from './components/TemplatesPanel'
 import AgentsPanel from './components/agents/AgentsPanel'
 import AgentsSidebar from './components/agents/AgentsSidebar'
@@ -22,12 +23,13 @@ import {
 } from './lib/agentViews'
 import type { MarkPlace, MarkReport } from './lib/requestMarks'
 import { WRITE_PROMPT } from '../../shared/writer'
+import { loadBoards, saveBoards } from './lib/board'
 import { countNotes } from './lib/counts'
 import { createPendingSaves } from './lib/pendingSaves'
 import { searchNotes } from './lib/search'
 import { loadSidebarSections, saveSidebarSections } from './lib/sidebarSections'
 import { nextSort, parseSort, sortNotes } from './lib/sort'
-import { back, forward, push, replaceView, startHistory } from './lib/history'
+import { back, forward, push, replaceCurrent, replaceView, startHistory } from './lib/history'
 import type { History } from './lib/history'
 import type { Sort, SortField } from './lib/sort'
 import { subtreeIds, withSubtreeCounts } from './lib/notebooks'
@@ -44,6 +46,7 @@ import type {
   Theme,
   Update
 } from '../../shared/types'
+import { findTemplate } from '../../shared/notebookTemplates'
 import { applyProposal } from '../../shared/blocks'
 import type { ModelId } from '../../shared/models'
 import { statusFromKey, statusLabels } from './lib/status'
@@ -214,6 +217,7 @@ function App(): React.JSX.Element {
   const [sidebarVisible, setSidebarVisible] = useState(savedVisible)
   const [expanded, setExpanded] = useState(false)
   const [sidebarSections, setSidebarSections] = useState(loadSidebarSections)
+  const [boards, setBoards] = useState(loadBoards)
   const [history, setHistory] = useState<History>(() => startHistory({ view: 'all', noteId: null }))
   const [sidebarWidth, setSidebarWidth] = useState(savedWidth)
   const [sort, setSort] = useState<Sort>(() => {
@@ -253,6 +257,11 @@ function App(): React.JSX.Element {
   const viewNotes = notesIn(notes, selected, notebooks, selectedNotebook, selectedTag)
   const visibleNotes = sortNotes(searchNotes(viewNotes, query, editedInSearch), sort)
   const selectedNote = visibleNotes.find((n) => n.id === selectedId)
+  // A note opened from the board takes its place, next to the list
+  const boardNotebook =
+    selectedId === null && selectedNotebook && boards.includes(selectedNotebook.id)
+      ? selectedNotebook
+      : undefined
   const agentView = agentViewFromKey(selected)
   const templatesOpen = selected === TEMPLATES_VIEW
   const pendingRequests = countRequests(requests, notes)
@@ -279,6 +288,10 @@ function App(): React.JSX.Element {
   useLayoutEffect(() => {
     saveSidebarSections(sidebarSections)
   }, [sidebarSections])
+
+  useLayoutEffect(() => {
+    saveBoards(boards)
+  }, [boards])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
@@ -497,7 +510,7 @@ function App(): React.JSX.Element {
     const notebook = notebooks.find((nb) => nb.id === key)
     const tag = tags.find((t) => t.id === key)
     const noteId =
-      agentViewFromKey(key) || key === TEMPLATES_VIEW
+      agentViewFromKey(key) || key === TEMPLATES_VIEW || boards.includes(key)
         ? null
         : (sortNotes(notesIn(notes, key, notebooks, notebook, tag), sort)[0]?.id ?? null)
     setSelectedId(noteId)
@@ -519,6 +532,23 @@ function App(): React.JSX.Element {
     if (id !== selectedId) setEditedInSearch(null)
     setSelectedId(id)
     setHistory((h) => push(h, { view: selected, noteId: id }))
+  }
+
+  const handleShowBoard = (): void => {
+    if (!selectedNotebook) return
+    const { id } = selectedNotebook
+    setBoards((ids) => (ids.includes(id) ? ids : [...ids, id]))
+    setSelectedId(null)
+    setQuery('')
+    setHistory((h) => push(h, { view: id, noteId: null }))
+  }
+
+  const handleShowList = (): void => {
+    const noteId = sortNotes(viewNotes, sort)[0]?.id ?? null
+    setBoards((ids) => ids.filter((id) => id !== selected))
+    setSelectedId(noteId)
+    // The board is no longer there to go back to
+    setHistory((h) => replaceCurrent(h, { view: selected, noteId }))
   }
 
   // Leaves the agents views for the note, in its notebook, as one step of the history
@@ -585,7 +615,12 @@ function App(): React.JSX.Element {
           setTags((list) => [...list, ...newTags])
           onNewTags?.()
         }
-        return { notebook: created.notebooks[0], examples: created.notes }
+        const notebook = created.notebooks[0]
+        if (findTemplate(templateId)?.board) {
+          setBoards((ids) => [...ids, notebook.id])
+          return { notebook, examples: [] }
+        }
+        return { notebook, examples: created.notes }
       }
       const notebook = await window.api.notebooks.create(name, parentId)
       setNotebooks((list) => [...list, notebook])
@@ -664,6 +699,7 @@ function App(): React.JSX.Element {
         )
       }
       leaveView(id, parentId ?? 'all')
+      setBoards((ids) => ids.filter((other) => other !== id))
       return true
     } catch {
       return false
@@ -902,6 +938,31 @@ function App(): React.JSX.Element {
     }
   }
 
+  const handleMoveCard = async (id: string, status: NoteStatus): Promise<boolean> => {
+    try {
+      applyFlags(await window.api.notes.status(id, status))
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const handleAddCard = async (title: string, status: NoteStatus): Promise<boolean> => {
+    let note: Note | undefined
+    try {
+      note = await window.api.notes.create(selectedNotebook?.id)
+      note = await window.api.notes.update(note.id, { title, body: '' })
+      note = await window.api.notes.status(note.id, status)
+      return true
+    } catch {
+      return false
+    } finally {
+      // Whatever was created is shown, even if it didn't get to its column
+      const created = note
+      if (created) setNotes((list) => [created, ...list])
+    }
+  }
+
   const handleToggleFavorite = async (): Promise<void> => {
     if (!selectedNote) {
       return
@@ -1069,7 +1130,7 @@ function App(): React.JSX.Element {
         />
       )}
 
-      {!expanded && !agentView && !templatesOpen && (
+      {!expanded && !agentView && !templatesOpen && !boardNotebook && (
         <section className="w-75 shrink-0 border-r border-border">
           <NoteList
             title={titleOf(selected, selectedNotebook, selectedTag)}
@@ -1086,6 +1147,7 @@ function App(): React.JSX.Element {
             sidebarVisible={sidebarVisible}
             onToggleSidebar={() => setSidebarVisible((visible) => !visible)}
             onEmptyTrash={selected === 'trash' ? handleEmptyTrash : undefined}
+            onShowBoard={selectedNotebook && handleShowBoard}
           />
         </section>
       )}
@@ -1114,6 +1176,17 @@ function App(): React.JSX.Element {
           <TemplatesPanel
             onCreateNote={handleCreateNoteFromTemplate}
             onCreateNotebook={handleCreateNotebookFromTemplates}
+            {...panel}
+          />
+        ) : boardNotebook ? (
+          <Board
+            key={boardNotebook.id}
+            notebook={boardNotebook}
+            notes={viewNotes}
+            onOpenNote={handleOpenNote}
+            onMoveCard={handleMoveCard}
+            onAddCard={handleAddCard}
+            onShowList={handleShowList}
             {...panel}
           />
         ) : (

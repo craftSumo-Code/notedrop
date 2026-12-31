@@ -201,29 +201,11 @@ Usar un servicio externo.
   )
 }
 
-/** One note per task: it goes from one notebook to the next as the work advances. */
+/** One note per task: it goes from one column of the board to the next as the work advances. */
 export const projectTaskExamples = {
-  ideas: example(
-    'Avisar cuando vuelve a haber stock',
-    `Lo que quizás se haga más adelante. Alcanza con contar la idea y para qué serviría.
-
-## Idea
-
-Que quien busca un producto agotado pueda dejar su correo y recibir un aviso.
-
-## Para qué
-
-Hoy esas ventas se pierden.
-
-## Antes de pasarla a Por hacer
-
-- ¿Cuántas personas lo pidieron?
-- ¿Se puede hacer con la herramienta de correo que ya usamos?
-`
-  ),
   todo: example(
     'Agregar el pago con tarjeta',
-    `Lo que ya se decidió hacer. Al empezar, mové la nota a **En curso**.
+    `Lo que ya se decidió hacer. Al empezar, arrastrá la tarjeta a **Activa**.
 
 - **Responsable:** Ana
 - **Fecha límite:** 15 de marzo
@@ -267,21 +249,21 @@ Una persona puede pagar con tarjeta y recibe el comprobante por correo.
 Faltan las fotos de dos productos.
 `
   ),
-  review: example(
+  waiting: example(
     'Escribir las preguntas frecuentes',
-    `Lo que está terminado y falta que alguien lo mire.
+    `Lo que está frenado hasta que pase algo. Anotá qué falta y de quién depende.
 
 - **Responsable:** Carla
-- **Revisa:** Ana
+- **Espera a:** Ana
 
-## Qué revisar
+## Qué falta
 
-- [ ] Las respuestas sobre envíos son correctas
-- [ ] Se entiende cómo pedir un cambio
+- [x] Escribir las respuestas
+- [ ] Que Ana confirme los plazos de envío
 
-## Comentarios
+## Cuando se destrabe
 
-- Agregar cuánto tarda un envío al interior.
+Agregar cuánto tarda un envío al interior y publicar la página.
 `
   ),
   done: example(

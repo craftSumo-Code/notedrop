@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookIcon, TagIcon } from '@phosphor-icons/react'
+import { BookIcon, KanbanIcon, TagIcon } from '@phosphor-icons/react'
 import { notebookTemplates } from '../../../shared/notebookTemplates'
+import { templateParts } from '../lib/board'
 import { notebookIcon } from '../lib/notebookIcons'
 
 const EMPTY = 'empty'
@@ -141,6 +142,7 @@ export default function NewNotebookDialog({
 
               {notebookTemplates.map((template) => {
                 const TemplateIcon = notebookIcon(template.icon)
+                const PartsIcon = template.board ? KanbanIcon : BookIcon
                 return (
                   <Option
                     key={template.id}
@@ -154,8 +156,8 @@ export default function NewNotebookDialog({
                     </span>
                     <span className="text-xs text-muted">{template.description}</span>
                     <span className="flex items-start gap-1.5 text-xs text-muted">
-                      <BookIcon size={12} className="mt-0.5 shrink-0" />
-                      <span>{template.notebooks.map((nb) => nb.name).join(' · ')}</span>
+                      <PartsIcon size={12} className="mt-0.5 shrink-0" />
+                      <span>{templateParts(template).join(' · ')}</span>
                     </span>
                     <span className="flex flex-wrap items-center gap-1.5">
                       <TagIcon size={12} className="shrink-0 text-muted" />
