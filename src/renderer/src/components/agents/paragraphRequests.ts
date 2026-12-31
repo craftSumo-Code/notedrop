@@ -476,7 +476,8 @@ export function writeSpot(state: EditorState, pos: number, typed?: string): Writ
   const heading = HEADING.test(block.text)
   const idea = alone ? block.text.replace(HEADING, '').trim() : ''
   const kept = typed !== undefined && !typed.includes(idea)
-  if (alone && !heading && !kept) return { from: block.from, to: block.to, before: '', after: '', idea }
+  if (alone && !heading && !kept)
+    return { from: block.from, to: block.to, before: '', after: '', idea }
 
   const after = isText(block.line + block.lines.length) ? '\n' : ''
   return { from: block.to, to: block.to, before: '\n\n', after, idea }
