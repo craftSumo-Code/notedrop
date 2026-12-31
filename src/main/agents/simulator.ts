@@ -1,3 +1,5 @@
+import { WRITER } from '../../shared/writer'
+
 /** What an agent gets to resolve a request. */
 export type AgentJob = {
   /** Null for General, which isn't a stored agent. */
@@ -61,11 +63,16 @@ function organize(text: string): string {
     .join('\n')
 }
 
+function write(text: string): string {
+  return `${text}\n\nEste es un texto de prueba. Para que lo escriba la IA, cargá tu clave de API de Claude en Configuración.`
+}
+
 const skills = new Map<string, Skill>([
   ['Resumidor', { delay: 8_000, propose: summarize }],
   ['Corrector', { delay: 5_000, propose: correct }],
   ['Ideas', { delay: 12_000, propose: suggest }],
-  ['Organizador', { delay: 15_000, propose: organize }]
+  ['Organizador', { delay: 15_000, propose: organize }],
+  [WRITER, { delay: 6_000, propose: write }]
 ])
 
 // General and any agent with another name

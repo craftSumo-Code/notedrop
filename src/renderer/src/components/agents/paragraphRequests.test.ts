@@ -13,7 +13,8 @@ import {
   markReports,
   paragraphRequests,
   requestsField,
-  selectedTexts
+  selectedTexts,
+  writeSpot
 } from './paragraphRequests'
 import type { NoteRequest } from './paragraphRequests'
 
@@ -356,5 +357,42 @@ describe('el texto seleccionado para pedir algo', () => {
     const trashed = apply(state, { effects: configureRequests.of({ enabled: false, items: [] }) })
 
     expect(selected(trashed, 0, 3)).toEqual([])
+  })
+})
+
+describe('dónde va la idea para un texto nuevo', () => {
+  // The caret is at the "|"
+  const place = (marked: string, items: NoteRequest[] = []): [string, string] => {
+    const pos = marked.indexOf('|')
+    const state = open(marked.replace('|', ''), items)
+    const { from, to, before, after, idea } = writeSpot(state, pos)
+    const changes = { from, to, insert: `${before}IDEA${after}` }
+    return [idea, state.update({ changes }).state.doc.toString()]
+  }
+
+  it.each([
+    ['en una nota vacía', '|', '', 'IDEA'],
+    ['en un renglón en blanco', 'Uno\n\n|\n\nDos', '', 'Uno\n\nIDEA\n\nDos'],
+    ['pegado a otros párrafos', 'Uno\n|\nDos', '', 'Uno\n\nIDEA\n\nDos'],
+    ['la oración ya escrita', 'Uno\n\nUn cuento |\n\nDos', 'Un cuento', 'Uno\n\nIDEA\n\nDos'],
+    ['debajo de un título', '## Un cuento|\nDos', '', '## Un cuento\nDos\n\nIDEA'],
+    ['debajo de un título solo', '## Un cuento|', 'Un cuento', '## Un cuento\n\nIDEA'],
+    ['debajo de un párrafo largo', 'Uno|\ndos\n\nTres', '', 'Uno\ndos\n\nIDEA\n\nTres']
+  ])('%s', (_name, marked, idea, text) => {
+    expect(place(marked)).toEqual([idea, text])
+  })
+
+  it('reemplaza la oración si se la completa y la deja si se pide otra cosa', () => {
+    const state = open('Un cuento', [])
+    expect(writeSpot(state, 0, 'Un cuento de ratones')).toMatchObject({ from: 0, to: 9 })
+    for (const other of ['Una carta', 'Un cuentones', 'Leer Un cuento']) {
+      expect(writeSpot(state, 0, other)).toMatchObject({ from: 9, to: 9, before: '\n\n' })
+    }
+    // Trying again after a failure, with the idea already in the note
+    expect(writeSpot(state, 0, 'Una carta', 'Un cuento')).toMatchObject({ from: 0, to: 9 })
+  })
+
+  it('no reemplaza un párrafo que ya tiene un pedido', () => {
+    expect(place('Uno|', [request('Uno', 'draft')])).toEqual(['', 'Uno\n\nIDEA'])
   })
 })

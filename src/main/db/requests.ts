@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto'
 import type Database from 'better-sqlite3'
 import { applyProposal } from '../../shared/blocks'
+import { WRITE_PROMPT, WRITER } from '../../shared/writer'
 import type {
   AcceptedRequest,
   AgentRequest,
@@ -100,8 +101,20 @@ function checkLine(line: number): void {
   }
 }
 
-function agentFor(db: Database.Database, prompt: string): { id: string | null; name: string } {
-  return chooseAgent(prompt, listAgents(db)) ?? { id: null, name: NO_AGENT_NAME }
+/**
+ * The writer only takes what its command asks for, and keeps it when the prompt changes: chosen by
+ * its words, it would write whole texts for requests about a paragraph.
+ */
+function agentFor(
+  db: Database.Database,
+  prompt: string,
+  current?: string
+): { id: string | null; name: string } {
+  const agents = listAgents(db)
+  const writes = prompt === WRITE_PROMPT || current === WRITER
+  const writer = writes ? agents.find(({ name }) => name === WRITER) : undefined
+  const others = agents.filter(({ name }) => name !== WRITER)
+  return writer ?? chooseAgent(prompt, others) ?? { id: null, name: NO_AGENT_NAME }
 }
 
 function getRequest(db: Database.Database, id: string): AgentRequest | undefined {
@@ -163,7 +176,9 @@ export function updateRequest(
   }
 
   const agent =
-    clean === undefined ? { id: current.agentId, name: current.agentName } : agentFor(db, clean)
+    clean === undefined
+      ? { id: current.agentId, name: current.agentName }
+      : agentFor(db, clean, current.agentName)
   db.prepare(updateSql).run(
     clean ?? current.prompt,
     agent.id,
@@ -203,15 +218,17 @@ export function saveRequests(
   for (const [id, place] of moves) attempt(() => updateRequest(db, id, place, now))
 }
 
-/** Every draft of a note that isn't in the trash starts working; returns them. */
+/** Every draft of a note that isn't in the trash, or only one, starts working; returns them. */
 export function sendDrafts(
   db: Database.Database,
   durationOf: (agentName: string) => number,
-  now = Date.now()
+  now = Date.now(),
+  only?: string
 ): AgentRequest[] {
   return db.transaction(() => {
     const drafts = db.prepare(sendableSql).all() as AgentRequest[]
-    return drafts.map(({ id, agentName }) => {
+    const chosen = only === undefined ? drafts : drafts.filter(({ id }) => id === only)
+    return chosen.map(({ id, agentName }) => {
       db.prepare(startSql).run(now, durationOf(agentName), now, id)
       return getRequest(db, id) as AgentRequest
     })

@@ -21,6 +21,7 @@ import {
   noteBadges
 } from './lib/agentViews'
 import type { MarkPlace, MarkReport } from './lib/requestMarks'
+import { WRITE_PROMPT } from '../../shared/writer'
 import { countNotes } from './lib/counts'
 import { createPendingSaves } from './lib/pendingSaves'
 import { searchNotes } from './lib/search'
@@ -762,11 +763,26 @@ function App(): React.JSX.Element {
     line: number,
     original: string,
     prompt: string
-  ): Promise<void> => {
+  ): Promise<AgentRequest> => {
     if (!(await save())) throw new Error('No se pudo guardar la nota')
     const created = await window.api.requests.create(noteId, line, original, prompt)
     // It was saved: failing to reload must not be reported as a failure to save
     if (!(await reloadRequests())) setRequests((list) => [...list, created])
+    return created
+  }
+
+  const showSent = (requests: AgentRequest[]): void => {
+    const sent = new Map(requests.map((r) => [r.id, r]))
+    setRequests((list) => list.map((r) => sent.get(r.id) ?? r))
+  }
+
+  const handleWriteText = async (noteId: string, line: number, idea: string): Promise<void> => {
+    const { id } = await handleCreateRequest(noteId, line, idea, WRITE_PROMPT)
+    try {
+      showSent(await window.api.requests.send(id))
+    } catch {
+      // It stays as a draft, to be sent from there
+    }
   }
 
   const handleUpdateRequest = async (id: string, prompt: string): Promise<void> => {
@@ -813,8 +829,7 @@ function App(): React.JSX.Element {
   const handleSendAll = async (): Promise<boolean> => {
     try {
       if (!(await save())) return false
-      const sent = new Map((await window.api.requests.sendAll()).map((r) => [r.id, r]))
-      setRequests((list) => list.map((r) => sent.get(r.id) ?? r))
+      showSent(await window.api.requests.sendAll())
       return true
     } catch {
       // The drafts stay as they were
@@ -1116,7 +1131,10 @@ function App(): React.JSX.Element {
             drafts={drafts}
             working={pendingRequests.working}
             summarizing={isSummarizing(requests, notes)}
-            onCreateRequest={handleCreateRequest}
+            onCreateRequest={async (...request) => {
+              await handleCreateRequest(...request)
+            }}
+            onWriteText={handleWriteText}
             onUpdateRequest={handleUpdateRequest}
             onRemoveRequest={handleRemoveRequest}
             onAcceptRequest={handleAcceptRequest}

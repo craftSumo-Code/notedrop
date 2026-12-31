@@ -79,6 +79,11 @@ describe('simulador de agentes', () => {
     )
   })
 
+  it('Redactor deja la idea y avisa que es un texto de prueba', async () => {
+    const proposal = await propose('Redactor', 'Un cuento')
+    expect(proposal).toMatch(/^Un cuento\n\nEste es un texto de prueba/)
+  })
+
   it('Organizador pasa cada oración a un renglón de la checklist', async () => {
     expect(await propose('Organizador', 'Comprar pan. Llamar a Ana!  ¿Pagar?\nDormir')).toBe(
       '- [ ] Comprar pan.\n- [ ] Llamar a Ana!\n- [ ] ¿Pagar?\n- [ ] Dormir'

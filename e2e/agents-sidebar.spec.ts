@@ -116,7 +116,7 @@ test('el robot abre el segundo sidebar y los notebooks, estados y etiquetas lo c
       'Borradores0',
       'En curso0',
       'Para revisar0',
-      'Agentes4'
+      'Agentes5'
     ])
     await expect(option(page, 'Borradores')).toHaveAttribute('aria-current', 'page')
     await expect(panelTitle(page)).toHaveText('Borradores')

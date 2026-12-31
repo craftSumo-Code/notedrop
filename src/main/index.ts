@@ -380,6 +380,7 @@ app.whenReady().then(() => {
     discardRequest(db, stringArg(id, 'id'))
   )
   ipcMain.handle('requests:sendAll', () => runner.sendAll())
+  ipcMain.handle('requests:send', (_event, id: unknown) => runner.send(stringArg(id, 'id')))
   ipcMain.handle('requests:stopAll', () => runner.stopAll())
   app.on('will-quit', () => {
     updates.stop()

@@ -13,6 +13,7 @@ Aplicación de escritorio para tomar notas en Markdown. Las notas se guardan en 
 - **Etiquetas, favoritas y estados** (activa, en espera, completada, descartada) para clasificar las notas.
 - **Búsqueda** por título y contenido, y orden configurable de la lista.
 - **Progreso de tareas** visible en la lista de notas.
+- **Redactar con IA**: escribí `/`, elegí **Redactar con IA** y contá en una oración qué texto querés. Un agente lo escribe y vos lo aceptás o lo descartás.
 - **Agentes**: pedí algo sobre un párrafo, envialo y aceptá o descartá lo que proponen. Responden con Claude si cargás tu clave de API en **Configuración**, con el modelo que elijas para cada uno; el uso se cobra en tu cuenta de Claude Console. Solo se envían el párrafo, tu pedido y las instrucciones del agente. Sin clave, las respuestas son simuladas.
 - **Tema claro y oscuro**, según el del sistema o el que elijas en **Configuración**, el engranaje al pie del sidebar.
 - **Papelera**, con opción de restaurar.

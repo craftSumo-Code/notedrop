@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto'
 import type Database from 'better-sqlite3'
+import { WRITER } from '../../shared/writer'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -50,11 +51,13 @@ const agents = [
   { name: 'Organizador', instructions: 'Pasá el texto a una checklist.' }
 ]
 
-// PRAGMA user_version from this value on: the sample agents were already created once
-const AGENTS_SEEDED_VERSION = 1
+const writer = { name: WRITER, instructions: 'Redactá un texto completo a partir de una idea.' }
+
+// The agents that came with each PRAGMA user_version: the ones up to it were already created once
+const agentsByVersion = [agents, [writer]]
 
 const insertAgentSql = `
-  INSERT INTO agents (id, name, instructions, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+  INSERT OR IGNORE INTO agents (id, name, instructions, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
 `
 
 const insertNotebookSql = `
@@ -77,15 +80,16 @@ function count(db: Database.Database, table: string): number {
 
 /** Deleted sample agents stay deleted: the mark, not the table contents, decides. */
 export function seedAgentsOnce(db: Database.Database, now: number): void {
-  if ((db.pragma('user_version', { simple: true }) as number) >= AGENTS_SEEDED_VERSION) {
+  const version = db.pragma('user_version', { simple: true }) as number
+  if (version >= agentsByVersion.length) {
     return
   }
 
   const insertAgent = db.prepare(insertAgentSql)
-  for (const agent of agents) {
+  for (const agent of agentsByVersion.slice(version).flat()) {
     insertAgent.run(randomUUID(), agent.name, agent.instructions, now, now)
   }
-  db.pragma(`user_version = ${AGENTS_SEEDED_VERSION}`)
+  db.pragma(`user_version = ${agentsByVersion.length}`)
 }
 
 export function seedIfEmpty(db: Database.Database, now: number): void {

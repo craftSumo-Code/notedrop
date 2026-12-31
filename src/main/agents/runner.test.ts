@@ -55,6 +55,20 @@ describe('agentes trabajando', () => {
     vi.restoreAllMocks()
   })
 
+  it('se puede enviar uno solo y los demás siguen en borrador', async () => {
+    ask('Resumí esto')
+    const { id } = ask('Corregí la ortografía')
+
+    expect(runner.send(id).map((r) => r.id)).toEqual([id])
+    expect(statuses()).toEqual(['draft', 'working'])
+    await wait(5_000)
+    expect(statuses()).toEqual(['draft', 'review'])
+
+    // What isn't a draft any more is not sent again
+    expect(runner.send(id)).toEqual([])
+    expect(runner.send('otro')).toEqual([])
+  })
+
   it('trabajan a la vez y cada uno termina con su demora', async () => {
     ask('Resumí esto')
     ask('Corregí la ortografía')

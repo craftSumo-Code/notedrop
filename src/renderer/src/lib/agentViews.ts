@@ -1,3 +1,4 @@
+import { WRITER } from '../../../shared/writer'
 import type { AgentRequest, Note, RequestStatus } from '../../../shared/types'
 
 export const agentViews = ['drafts', 'working', 'review', 'agents'] as const
@@ -86,7 +87,8 @@ const activities = new Map([
   ['Resumidor', 'resumiendo'],
   ['Corrector', 'corrigiendo'],
   ['Ideas', 'pensando ideas'],
-  ['Organizador', 'armando la checklist']
+  ['Organizador', 'armando la checklist'],
+  [WRITER, 'escribiendo']
 ])
 
 /** What an agent is doing and for how long it has been at it. */

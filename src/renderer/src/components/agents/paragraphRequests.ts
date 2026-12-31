@@ -1,4 +1,4 @@
-import { invertedEffects } from '@codemirror/commands'
+import { invertedEffects, isolateHistory } from '@codemirror/commands'
 import { EditorState, StateEffect, StateField } from '@codemirror/state'
 import type { Extension, Range, Transaction } from '@codemirror/state'
 import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view'
@@ -21,6 +21,10 @@ export type OpenBox = {
   pos: number
   /** Id of the request being edited; null to ask for a new one. */
   editing: string | null
+  /** What the box that asks for a new text starts with; null in the ones about a paragraph. */
+  idea: string | null
+  /** The idea already in the note, when saving it failed: trying again replaces it. */
+  placed?: string
   /** Where React draws the box. It outlives the editor's redraws, so the typed text does too. */
   host: HTMLElement
 }
@@ -103,7 +107,7 @@ function blockOf(state: EditorState, spans: Span[], pos: number): Span | undefin
 }
 
 function spanOfOpen(state: EditorState, { spans, marks, open }: RequestsState): Span | undefined {
-  if (!open) return undefined
+  if (!open || open.idea !== null) return undefined
   if (open.editing === null) return blockOf(state, spans, open.pos)
 
   const mark = marks.get(open.editing)
@@ -217,10 +221,11 @@ export const requestsField = StateField.define<RequestsState>({
     }
     if (next.open) {
       const span = spanOfOpen(tr.state, next)
-      const { editing } = next.open
+      const { editing, idea } = next.open
+      const placed = idea !== null || (span && (editing !== null || !isTaken(next, span)))
       // What was sent can no longer be edited
       const sent = next.items.some((item) => item.id === editing && item.status !== 'draft')
-      if (!next.enabled || !span || sent || (editing === null && isTaken(next, span))) {
+      if (!next.enabled || !placed || sent) {
         next = { ...next, open: null }
       }
     }
@@ -423,22 +428,111 @@ function draw(state: EditorState): DecorationSet {
     }
   }
 
-  if (open && openSpan) {
+  const below = open && open.idea !== null ? writeSpot(state, open.pos).to : openSpan?.to
+  if (open && below !== undefined) {
     ranges.push(
-      Decoration.widget({ widget: new HostWidget(open.host), block: true, side: 1 }).range(
-        openSpan.to
-      )
+      Decoration.widget({ widget: new HostWidget(open.host), block: true, side: 1 }).range(below)
     )
   }
 
   return Decoration.set(ranges, true)
 }
 
-function showBox(view: EditorView, pos: number, editing: string | null): void {
+type WriteSpot = {
+  /** What the idea replaces. */
+  from: number
+  to: number
+  /** Line breaks that keep it apart from the text around it. */
+  before: string
+  after: string
+  /** What is already written there, to start from it. */
+  idea: string
+}
+
+/** The same sentence, or one that goes on from it. */
+function continues(typed: string, idea: string): boolean {
+  return typed.startsWith(idea) && !/^[\p{L}\p{N}]/u.test(typed.slice(idea.length))
+}
+
+const HEADING = /^#{1,6}[ \t]+/
+
+/**
+ * Where the idea for a new text goes: in a blank line, in the place of a paragraph of one line,
+ * which is the idea itself, or under a heading or any other paragraph. With another idea typed, what
+ * was written is not lost: the new one goes under it.
+ */
+export function writeSpot(
+  state: EditorState,
+  pos: number,
+  typed?: string,
+  placed?: string
+): WriteSpot {
+  const value = state.field(requestsField)
+  const { doc } = state
+  const block = blockOf(state, value.spans, pos)
+  const isText = (number: number): boolean =>
+    number >= 1 && number <= doc.lines && doc.line(number).text.trim() !== ''
+
+  if (!block) {
+    const { from, to, number } = doc.lineAt(pos)
+    return {
+      from,
+      to,
+      before: isText(number - 1) ? '\n' : '',
+      after: isText(number + 1) ? '\n' : '',
+      idea: ''
+    }
+  }
+
+  const alone = block.lines.length === 1 && !isTaken(value, block)
+  const heading = HEADING.test(block.text)
+  const idea = alone ? block.text.replace(HEADING, '').trim() : ''
+  const kept = typed !== undefined && block.text !== placed && !continues(typed, idea)
+  if (alone && !heading && !kept)
+    return { from: block.from, to: block.to, before: '', after: '', idea }
+
+  const after = isText(block.line + block.lines.length) ? '\n' : ''
+  return { from: block.to, to: block.to, before: '\n\n', after, idea }
+}
+
+/** Opens the box that asks what text to write; in an empty note it starts with the title. */
+export function askToWrite(view: EditorView, title: string): void {
+  const { doc, selection } = view.state
+  const empty = doc.toString().trim() === ''
+  const pos = selection.main.head
+  showBox(view, pos, null, empty ? title.trim() : writeSpot(view.state, pos).idea)
+}
+
+/**
+ * Puts the idea in the note as a paragraph of its own, for the text to take its place. Fails if it
+ * can't be one, as after an open code fence: the request would take what is around it too.
+ */
+export function placeIdea(view: EditorView, open: OpenBox, idea: string): Span {
+  const { from, to, before, after } = writeSpot(view.state, open.pos, idea, open.placed)
+  const start = from + before.length
+  const tr = view.state.update({
+    changes: { from, to, insert: before + idea + after },
+    selection: { anchor: start + idea.length },
+    effects: openBox.of({ ...open, pos: start, placed: idea }),
+    userEvent: 'input.outside',
+    annotations: isolateHistory.of('full')
+  })
+  const block = spansOf(tr.newDoc.toString()).find((span) => span.from === start)
+  if (block?.text !== idea) throw new Error('La idea no queda en un párrafo aparte')
+  view.dispatch(tr)
+  return block
+}
+
+function showBox(
+  view: EditorView,
+  pos: number,
+  editing: string | null,
+  idea: string | null = null
+): void {
   const host = document.createElement('div')
   host.dataset.requestBox = ''
   host.className = '-mx-3.5 cursor-default py-1'
-  view.dispatch({ effects: openBox.of({ pos, editing, host }) })
+  view.dispatch({ effects: openBox.of({ pos, editing, idea, host }) })
 }
 
 /** Reopens the box on the paragraph of a request, to change what was asked. */

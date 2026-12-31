@@ -34,6 +34,18 @@ describe('filterCommands', () => {
   })
 })
 
+describe('Redactar con IA en el menú', () => {
+  it.each([
+    ['', 'write'],
+    ['red', 'write'],
+    ['en', 'link'],
+    ['co', 'code'],
+    ['c', 'quote']
+  ])('con "/%s" la primera opción es %s', (query, id) => {
+    expect(filterCommands(query)[0].id).toBe(id)
+  })
+})
+
 describe('applyCommand', () => {
   it('reemplaza /consulta por el snippet y deja el cursor al final', () => {
     expect(applyCommand('hola\n/ti', 5, 8, h2)).toEqual({ text: 'hola\n## ', caret: 8 })

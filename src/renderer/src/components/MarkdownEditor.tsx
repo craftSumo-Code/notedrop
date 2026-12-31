@@ -24,14 +24,22 @@ import { emptyHint } from '../lib/emptyHint'
 import { externalChange, replaceText, textChange } from '../lib/editorText'
 import { lineNumbers } from '../lib/lineNumbers'
 import { continueList } from '../lib/lists'
-import { applyCommand, filterCommands, slashQuery } from '../lib/slash'
+import {
+  applyCommand,
+  filterCommands,
+  slashCommands,
+  slashQuery,
+  WRITE_COMMAND
+} from '../lib/slash'
 import type { SlashCommand } from '../lib/slash'
 import type { MarkReport } from '../lib/requestMarks'
 import RequestBox from './agents/RequestBox'
+import WriteBox from './agents/WriteBox'
 import RequestRow from './agents/RequestRow'
 import LockedRequestRow from './agents/LockedRequestRow'
 import ReviewRow from './agents/ReviewRow'
 import {
+  askToWrite,
   blocksHistory,
   closeBox,
   configureRequests,
@@ -42,6 +50,7 @@ import {
   markReports,
   openBlock,
   paragraphRequests,
+  placeIdea,
   requestsField
 } from './agents/paragraphRequests'
 import type { DraftRow, LockedRow, NoteRequest, OpenBox } from './agents/paragraphRequests'
@@ -65,6 +74,8 @@ export type ParagraphRequests = {
   /** Pending requests of the note. */
   items: NoteRequest[]
   onCreate: (line: number, original: string, prompt: string) => Promise<void>
+  /** Asks for the text of an idea and sends it right away. */
+  onWrite: (line: number, idea: string) => Promise<void>
   onUpdate: (id: string, prompt: string) => Promise<void>
   onRemove: (id: string) => Promise<void>
   onAccept: (id: string) => Promise<void>
@@ -72,6 +83,8 @@ export type ParagraphRequests = {
 }
 
 type Props = {
+  /** Title of the note: the idea for a text while the note is empty. */
+  title: string
   defaultValue: string
   /** `marks` says where each request ended up after the edit. */
   onChange: (body: string, marks: MarkReport[]) => void
@@ -136,6 +149,18 @@ function edit(view: EditorView, result: { text: string; caret: number }, userEve
   })
 }
 
+/** In the trash nothing can be asked for. */
+function commandsFor(query: string, canAsk: boolean): SlashCommand[] {
+  return filterCommands(
+    query,
+    canAsk ? slashCommands : slashCommands.filter((command) => command.id !== WRITE_COMMAND)
+  )
+}
+
+function canAsk(view: EditorView): boolean {
+  return view.state.field(requestsField).enabled
+}
+
 function inLocked(state: EditorState, pos: number): boolean {
   return lockedSpans(state).some((span) => pos >= span.from && pos <= span.to)
 }
@@ -145,6 +170,7 @@ function inLocked(state: EditorState, pos: number): boolean {
  * requests of the note under theirs. The paragraphs of the sent ones can't be changed.
  */
 export default function MarkdownEditor({
+  title,
   defaultValue,
   onChange,
   requests,
@@ -153,10 +179,11 @@ export default function MarkdownEditor({
   const hostRef = useRef<HTMLDivElement>(null)
   const viewRef = useRef<EditorView | null>(null)
   const onChangeRef = useRef(onChange)
+  const titleRef = useRef(title)
   const slashRef = useRef<Slash | null>(null)
   const [initialValue] = useState(defaultValue)
   const [slash, renderSlash] = useState<Slash | null>(null)
-  const commands = slash ? filterCommands(slash.query) : []
+  const commands = slash ? commandsFor(slash.query, requests.enabled) : []
   const active = slash ? Math.min(slash.active, commands.length - 1) : -1
   const activeId = commands[active] ? `slash-${commands[active].id}` : undefined
   const [box, setBox] = useState<OpenBox | null>(null)
@@ -190,6 +217,7 @@ export default function MarkdownEditor({
       edit(view, result, 'input.complete')
       view.focus()
       setSlash(null)
+      if (command.id === WRITE_COMMAND) askToWrite(view, titleRef.current)
     },
     [setSlash]
   )
@@ -209,6 +237,20 @@ export default function MarkdownEditor({
     } else {
       await requests.onUpdate(editing, prompt)
     }
+    leaveBox(view, host)
+  }
+
+  const write = async ({ host }: OpenBox, idea: string): Promise<void> => {
+    const view = viewRef.current
+    const open = view?.state.field(requestsField).open
+    if (!view || open?.host !== host) return
+    const block = placeIdea(view, open, idea.trim())
+    await requests.onWrite(block.line, block.text)
+    leaveBox(view, host)
+  }
+
+  /** Closes a box whose request was saved. */
+  const leaveBox = (view: EditorView, host: HTMLElement): void => {
     if (viewRef.current !== view) return
     if (view.state.field(requestsField).open?.host === host) {
       view.dispatch({ effects: closeBox.of(null) })
@@ -262,6 +304,7 @@ export default function MarkdownEditor({
 
   useLayoutEffect(() => {
     onChangeRef.current = onChange
+    titleRef.current = title
     itemsRef.current = requests.items
   })
 
@@ -271,7 +314,9 @@ export default function MarkdownEditor({
       const found =
         empty && !inLocked(view.state, head) ? slashQuery(view.state.doc.toString(), head) : null
       const coords =
-        found && filterCommands(found.query).length > 0 ? view.coordsAtPos(found.start) : null
+        found && commandsFor(found.query, canAsk(view)).length > 0
+          ? view.coordsAtPos(found.start)
+          : null
       if (!found || !coords) {
         setSlash(null)
         return
@@ -288,7 +333,7 @@ export default function MarkdownEditor({
 
     const handleKeyDown = (e: KeyboardEvent, view: EditorView): boolean => {
       const menu = slashRef.current
-      const options = menu ? filterCommands(menu.query) : []
+      const options = menu ? commandsFor(menu.query, canAsk(view)) : []
       if (menu && options.length > 0) {
         const selected = Math.min(menu.active, options.length - 1)
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -418,13 +463,22 @@ export default function MarkdownEditor({
       />
       {box &&
         createPortal(
-          <RequestBox
-            initialPrompt={editing?.prompt}
-            submitLabel={box.editing === null ? 'Agregar' : 'Guardar'}
-            onSubmit={(prompt) => saveRequest(box, prompt)}
-            onCancel={cancelRequest}
-            onRender={measure}
-          />,
+          box.idea !== null ? (
+            <WriteBox
+              initialIdea={box.idea}
+              onSubmit={(idea) => write(box, idea)}
+              onCancel={cancelRequest}
+              onRender={measure}
+            />
+          ) : (
+            <RequestBox
+              initialPrompt={editing?.prompt}
+              submitLabel={box.editing === null ? 'Agregar' : 'Guardar'}
+              onSubmit={(prompt) => saveRequest(box, prompt)}
+              onCancel={cancelRequest}
+              onRender={measure}
+            />
+          ),
           box.host
         )}
       {rows.map((row) =>
@@ -462,7 +516,7 @@ export default function MarkdownEditor({
           className="absolute z-30 w-command-menu overflow-hidden rounded-2xl border border-border bg-surface shadow-lg"
         >
           <div className="flex h-[26px] items-center border-b border-border px-3 text-2xs text-faint">
-            Formato básico
+            Comandos
           </div>
           <ul
             id="slash-menu"

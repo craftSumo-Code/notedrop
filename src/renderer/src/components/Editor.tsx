@@ -132,6 +132,7 @@ type Props = NavProps & {
   /** Whether one of them is a summary. */
   summarizing: boolean
   onCreateRequest: (noteId: string, line: number, original: string, prompt: string) => Promise<void>
+  onWriteText: (noteId: string, line: number, idea: string) => Promise<void>
   onUpdateRequest: (id: string, prompt: string) => Promise<void>
   onRemoveRequest: (id: string) => Promise<void>
   onAcceptRequest: (id: string) => Promise<void>
@@ -166,6 +167,7 @@ export default function Editor({
   working,
   summarizing,
   onCreateRequest,
+  onWriteText,
   onUpdateRequest,
   onRemoveRequest,
   onAcceptRequest,
@@ -445,6 +447,7 @@ export default function Editor({
             <MarkdownEditor
               key={`body-${note.id}`}
               ref={textRef}
+              title={note.title}
               defaultValue={note.body}
               onChange={(body, marks) => onChange({ body }, marks)}
               requests={{
@@ -452,6 +455,7 @@ export default function Editor({
                 items: pendingRequests,
                 onCreate: (line, original, prompt) =>
                   onCreateRequest(note.id, line, original, prompt),
+                onWrite: (line, idea) => onWriteText(note.id, line, idea),
                 onUpdate: onUpdateRequest,
                 onRemove: onRemoveRequest,
                 onAccept: onAcceptRequest,
